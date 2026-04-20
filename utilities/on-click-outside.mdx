@@ -1,0 +1,123 @@
+---
+title: "onClickOutside: Detect clicks outside an element"
+description: "onClickOutside fires a callback whenever the user clicks outside a specified element, ideal for closing dropdowns and dismissing modals."
+---
+
+`onClickOutside` detects pointer events that occur outside a specified element and invokes a callback. It is commonly used to close dropdowns, dismiss popups, and hide context menus when the user clicks away. The function returns a control object with `start`, `stop`, and an `enabled` property so you can manage the listener's lifetime programmatically.
+
+## Usage
+
+### Basic usage
+
+Pass a getter that returns your container element and a callback to invoke on outside clicks.
+
+```svelte
+<script lang="ts">
+  import { onClickOutside } from "runed";
+
+  let container = $state<HTMLElement>()!;
+
+  onClickOutside(
+    () => container,
+    () => console.log("clicked outside")
+  );
+</script>
+
+<div bind:this={container}>
+  <!-- Container content -->
+</div>
+<button>I'm outside the container</button>
+```
+
+### Controlled listener
+
+Use `{ immediate: false }` to start the listener only when needed. The returned object exposes `start()`, `stop()`, and `enabled`.
+
+```svelte
+<script lang="ts">
+  import { onClickOutside } from "runed";
+
+  let dialog = $state<HTMLDialogElement>()!;
+
+  const clickOutside = onClickOutside(
+    () => dialog,
+    () => {
+      dialog.close();
+      clickOutside.stop();
+    },
+    { immediate: false }
+  );
+
+  function openDialog() {
+    dialog.showModal();
+    clickOutside.start();
+  }
+
+  function closeDialog() {
+    dialog.close();
+    clickOutside.stop();
+  }
+</script>
+
+<button onclick={openDialog}>Open Dialog</button>
+<dialog bind:this={dialog}>
+  <div>
+    <button onclick={closeDialog}>Close Dialog</button>
+  </div>
+</dialog>
+```
+
+<Tip>
+Using `immediate: false` is recommended for dialogs and drawers that are not open on mount. Start the listener when the panel opens and stop it when it closes to avoid unnecessary event processing.
+</Tip>
+
+## Options
+
+<ParamField path="immediate" type="boolean" default="true">
+  Whether the click-outside listener starts active. Set to `false` to defer activation until you call `start()`.
+</ParamField>
+
+<ParamField path="detectIframe" type="boolean" default="false">
+  When `true`, focus events caused by the user clicking into an iframe also trigger the callback. Iframe click events do not bubble to the parent document, so this requires a separate `blur` listener on the window.
+</ParamField>
+
+<ParamField path="document" type="Document">
+  The document object to attach pointer listeners to. Defaults to the global `document`.
+</ParamField>
+
+<ParamField path="window" type="Window">
+  The window object used when `detectIframe` is enabled. Defaults to the global `window`.
+</ParamField>
+
+## Return value
+
+`onClickOutside` returns an object with the following members:
+
+| Member | Type | Description |
+|---|---|---|
+| `start()` | `() => void` | Activates the click-outside listener. |
+| `stop()` | `() => void` | Deactivates the click-outside listener. |
+| `enabled` | `boolean` (readonly) | Whether the listener is currently active. |
+
+## Type definitions
+
+```ts
+type OnClickOutsideOptions = {
+  /** @default true */
+  immediate?: boolean;
+  /** @default false */
+  detectIframe?: boolean;
+  window?: Window;
+  document?: Document;
+};
+
+function onClickOutside<T extends Element = HTMLElement>(
+  container: MaybeElementGetter<T>,
+  callback: (event: PointerEvent | FocusEvent) => void,
+  opts?: OnClickOutsideOptions
+): {
+  stop: () => void;
+  start: () => void;
+  readonly enabled: boolean;
+};
+```

@@ -1,0 +1,134 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Runed",
+  "projectDescription": "A collection of reactive utilities for Svelte 5 applications built on top of Svelte Runes.",
+  "theme": "willow",
+  "primaryColor": "#eb4c24",
+  "lightColor": "#ffffff",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "getting-started"]
+          },
+          {
+            "group": "State",
+            "pages": [
+              "utilities/persisted-state",
+              "utilities/state-history",
+              "utilities/finite-state-machine",
+              "utilities/context",
+              "utilities/previous",
+              "utilities/debounced",
+              "utilities/throttled"
+            ]
+          },
+          {
+            "group": "Reactivity",
+            "pages": [
+              "utilities/watch",
+              "utilities/resource",
+              "utilities/extract"
+            ]
+          },
+          {
+            "group": "Elements",
+            "pages": [
+              "utilities/active-element",
+              "utilities/element-rect",
+              "utilities/element-size",
+              "utilities/scroll-state",
+              "utilities/is-focus-within",
+              "utilities/is-in-viewport",
+              "utilities/textarea-autosize",
+              "utilities/use-intersection-observer",
+              "utilities/use-mutation-observer",
+              "utilities/use-resize-observer"
+            ]
+          },
+          {
+            "group": "Sensors & Events",
+            "pages": [
+              "utilities/pressed-keys",
+              "utilities/is-idle",
+              "utilities/is-document-visible",
+              "utilities/on-click-outside",
+              "utilities/use-geolocation",
+              "utilities/use-event-listener"
+            ]
+          },
+          {
+            "group": "Utilities",
+            "pages": [
+              "utilities/use-debounce",
+              "utilities/use-throttle",
+              "utilities/use-interval",
+              "utilities/animation-frames",
+              "utilities/bool-attr",
+              "utilities/on-cleanup",
+              "utilities/is-mounted"
+            ]
+          },
+          {
+            "group": "SvelteKit",
+            "pages": [
+              "utilities/use-search-params"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Reactive state management with PersistedState (localStorage/sessionStorage with cross-tab sync)",
+    "Finite State Machine for strongly-typed state transitions",
+    "watch and resource utilities for reactive async data fetching",
+    "Element tracking utilities (size, rect, scroll, viewport)",
+    "Sensor utilities (geolocation, idle detection, key tracking)",
+    "SvelteKit-specific useSearchParams with schema validation",
+    "Full TypeScript support with inferred types",
+    "SSR-safe implementations"
+  ],
+  "publicApiSurface": [
+    "activeElement / ActiveElement",
+    "AnimationFrames",
+    "boolAttr",
+    "Context",
+    "Debounced",
+    "ElementRect",
+    "ElementSize",
+    "extract",
+    "FiniteStateMachine",
+    "IsFocusWithin",
+    "IsIdle",
+    "IsInViewport",
+    "IsMounted",
+    "IsDocumentVisible",
+    "onCleanup",
+    "onClickOutside",
+    "PersistedState",
+    "PressedKeys",
+    "Previous",
+    "resource",
+    "ScrollState",
+    "StateHistory",
+    "TextareaAutosize",
+    "Throttled",
+    "useDebounce",
+    "useEventListener",
+    "useGeolocation",
+    "useInterval",
+    "useIntersectionObserver",
+    "useMutationObserver",
+    "useResizeObserver",
+    "useThrottle",
+    "watch / watchOnce",
+    "useSearchParams (runed/kit)",
+    "validateSearchParams (runed/kit)",
+    "createSearchParamsSchema (runed/kit)"
+  ]
+}

@@ -1,0 +1,119 @@
+---
+title: "useMutationObserver: DOM mutation tracking in Svelte 5"
+description: "useMutationObserver wraps the browser MutationObserver API and fires a callback whenever observed DOM elements change, with automatic cleanup on destroy."
+---
+
+`useMutationObserver` wraps the browser's `MutationObserver` API and ties it to the Svelte component lifecycle. Pass a target element and a callback — the callback fires whenever the observed DOM subtree changes according to your options. The observer is automatically disconnected when the component is destroyed, and you can stop it earlier by calling `stop()`.
+
+## Usage
+
+```svelte
+<script lang="ts">
+  import { useMutationObserver } from "runed";
+
+  let el = $state<HTMLElement | null>(null);
+  const messages = $state<string[]>([]);
+  let className = $state("");
+  let style = $state("");
+
+  useMutationObserver(
+    () => el,
+    (mutations) => {
+      const mutation = mutations[0];
+      if (!mutation) return;
+      messages.push(mutation.attributeName!);
+    },
+    { attributes: true }
+  );
+
+  setTimeout(() => { className = "text-brand"; }, 1000);
+  setTimeout(() => { style = "font-style: italic;"; }, 1500);
+</script>
+
+<div bind:this={el} class={className} {style}>
+  {#each messages as text}
+    <div>Mutation Attribute: {text}</div>
+  {:else}
+    <div>No mutations yet</div>
+  {/each}
+</div>
+```
+
+## Stopping the observer
+
+Call `stop()` on the returned object to disconnect the observer at any time.
+
+```ts
+const { stop } = useMutationObserver(/* ... */);
+
+// Disconnect when no longer needed
+stop();
+```
+
+## Taking pending records
+
+Use `takeRecords()` to flush any pending mutation records before the observer callback fires.
+
+```ts
+const { takeRecords } = useMutationObserver(/* ... */);
+
+const pending = takeRecords();
+```
+
+## Type definition
+
+```ts
+interface UseMutationObserverOptions extends MutationObserverInit {
+  /** Custom window object. Defaults to the global window. */
+  window?: Window & typeof globalThis;
+}
+
+type UseMutationObserverReturn = {
+  /** Permanently disconnects the observer. */
+  stop: () => void;
+  /** Returns any pending mutation records not yet delivered. */
+  takeRecords: () => MutationRecord[] | undefined;
+};
+
+function useMutationObserver(
+  target: MaybeGetter<HTMLElement | HTMLElement[] | null | undefined>,
+  callback: MutationCallback,
+  options?: UseMutationObserverOptions
+): UseMutationObserverReturn;
+```
+
+## Options
+
+`useMutationObserver` passes its options directly to `MutationObserver.observe()`, so all standard `MutationObserverInit` properties are supported:
+
+<ParamField path="attributes" type="boolean" optional>
+  Observe attribute changes on the target element.
+</ParamField>
+
+<ParamField path="attributeFilter" type="string[]" optional>
+  Limit attribute observation to a specific list of attribute names.
+</ParamField>
+
+<ParamField path="attributeOldValue" type="boolean" optional>
+  Record the previous value of attributes when `attributes` is `true`.
+</ParamField>
+
+<ParamField path="childList" type="boolean" optional>
+  Observe additions or removals of child nodes.
+</ParamField>
+
+<ParamField path="subtree" type="boolean" optional>
+  Extend observation to all descendants of the target, not just direct children.
+</ParamField>
+
+<ParamField path="characterData" type="boolean" optional>
+  Observe changes to text content of the target node.
+</ParamField>
+
+<ParamField path="characterDataOldValue" type="boolean" optional>
+  Record the previous text content when `characterData` is `true`.
+</ParamField>
+
+<ParamField path="window" type="Window" optional>
+  A custom `window` object to use, useful for iframes or testing environments.
+</ParamField>

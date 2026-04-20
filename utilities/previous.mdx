@@ -1,0 +1,79 @@
+---
+title: "Previous: Track the previous value of reactive state"
+description: "Previous reactively tracks the previous value of any Svelte 5 state, giving you access to what a value was before the last change."
+---
+
+`Previous` wraps a reactive getter and exposes the value it held before the most recent change via a `.current` property. This is handy when you need to compare consecutive state values — for example, to determine the direction of a transition, highlight what changed, or implement undo-like behaviour without a full history log.
+
+## Usage
+
+Pass a getter function that returns the value you want to track. On every reactive update, the old value is captured and made available through `.current`.
+
+```svelte
+<script lang="ts">
+  import { Previous } from "runed";
+
+  let count = $state(0);
+  const previous = new Previous(() => count);
+</script>
+
+<div>
+  <button onclick={() => count++}>Count: {count}</button>
+  <pre>Previous: {`${previous.current}`}</pre>
+</div>
+```
+
+<Note>
+  On the first render, `previous.current` is `undefined` because no prior value exists yet. The type is `T | undefined` to reflect this.
+</Note>
+
+### Providing an initial value
+
+You can pass an optional second argument to use as the "previous" value before the first change occurs.
+
+```ts
+let count = $state(0);
+const previous = new Previous(() => count, -1);
+
+// Before any change: previous.current === -1
+count = 5;
+// After change: previous.current === 0
+```
+
+### Detecting direction of change
+
+```svelte
+<script lang="ts">
+  import { Previous } from "runed";
+
+  let count = $state(0);
+  const previous = new Previous(() => count);
+
+  const direction = $derived(() => {
+    if (previous.current === undefined) return "none";
+    return count > previous.current ? "up" : "down";
+  });
+</script>
+
+<p>Direction: {direction}</p>
+<button onclick={() => count++}>+</button>
+<button onclick={() => count--}>-</button>
+```
+
+## Type definitions
+
+```ts
+class Previous<T> {
+  /**
+   * @param getter A function that returns the reactive value to track.
+   * @param initialValue Optional value to use as `current` before the first change.
+   */
+  constructor(getter: () => T, initialValue?: T);
+
+  /**
+   * The previous value of the getter, or `undefined` before the first change
+   * (unless an `initialValue` was provided).
+   */
+  readonly current: T | undefined;
+}
+```

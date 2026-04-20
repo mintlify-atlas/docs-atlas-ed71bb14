@@ -1,0 +1,100 @@
+---
+title: "onCleanup: Register cleanup functions in Svelte 5"
+description: "onCleanup registers a function that runs when the current effect or component scope is destroyed, without requiring it to be called inside an effect."
+---
+
+`onCleanup` registers a function that runs when the current reactive scope is torn down — either when a component is destroyed or when an `$effect.root` is disposed. It is a concise shorthand for the common pattern of returning a cleanup function from a `$effect`, and can serve as a drop-in replacement for Svelte's `onDestroy` lifecycle hook.
+
+## Usage
+
+Call `onCleanup` at the top level of a component's `<script>` block to register teardown logic, just like `onDestroy`:
+
+```svelte
+<script lang="ts">
+	import { onCleanup } from "runed";
+
+	// Runs when the component is destroyed
+	onCleanup(() => {
+		console.log("Component is being cleaned up!");
+	});
+
+	// Also works inside $effect.root — runs when the root effect is disposed
+	$effect.root(() => {
+		onCleanup(() => {
+			console.log("Root effect is being cleaned up!");
+		});
+	});
+</script>
+```
+
+## Why use `onCleanup` instead of `$effect`?
+
+The manual equivalent of `onCleanup` is a `$effect` that only returns a cleanup function:
+
+```ts
+$effect(() => {
+	return () => {
+		// cleanup
+	};
+});
+```
+
+`onCleanup` removes the boilerplate, makes intent explicit, and keeps cleanup logic co-located with the code that sets things up — without introducing an extra reactive tracking scope.
+
+## Common patterns
+
+<CodeGroup>
+
+```svelte event listeners
+<script lang="ts">
+	import { onCleanup } from "runed";
+
+	function onKeydown(e: KeyboardEvent) {
+		if (e.key === "Escape") console.log("escape pressed");
+	}
+
+	window.addEventListener("keydown", onKeydown);
+	onCleanup(() => window.removeEventListener("keydown", onKeydown));
+</script>
+```
+
+```svelte external subscriptions
+<script lang="ts">
+	import { onCleanup } from "runed";
+	import { createStore } from "./store";
+
+	const store = createStore();
+	const unsubscribe = store.subscribe((value) => {
+		console.log("store updated", value);
+	});
+
+	onCleanup(unsubscribe);
+</script>
+```
+
+```svelte timers
+<script lang="ts">
+	import { onCleanup } from "runed";
+
+	const id = setInterval(() => console.log("tick"), 1000);
+	onCleanup(() => clearInterval(id));
+</script>
+```
+
+</CodeGroup>
+
+<Tip>
+  `onCleanup` must be called synchronously during component initialisation or inside an active `$effect` / `$effect.root` context. Calling it asynchronously (e.g., inside a `setTimeout` or `await`) will throw because there is no active scope to attach the cleanup to.
+</Tip>
+
+## Parameters
+
+<ParamField path="cb" type="() => void" required>
+  The cleanup function to register. It will be called with no arguments when the surrounding scope is disposed.
+</ParamField>
+
+## Type definition
+
+```ts
+function onCleanup(cb: () => void): void;
+```

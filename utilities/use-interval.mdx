@@ -1,0 +1,163 @@
+---
+title: "useInterval: Reactive setInterval for Svelte 5 apps"
+description: "useInterval runs a callback on a repeating interval with automatic cleanup when the component is destroyed or the interval is stopped."
+---
+
+`useInterval` is a reactive wrapper around `setInterval` that gives you pause/resume controls, a built-in tick counter, and automatic cleanup when the component is destroyed. The interval delay can be a plain number or a reactive getter — changing the delay value restarts the timer automatically with the new period.
+
+## Usage
+
+Provide the delay (in milliseconds) as the first argument. Use the returned object to control the interval and read its state.
+
+```svelte
+<script lang="ts">
+	import { useInterval } from "runed";
+
+	let delay = $state(1000);
+
+	const interval = useInterval(() => delay, {
+		callback: (count) => {
+			console.log(`Tick ${count}`);
+		}
+	});
+</script>
+
+<p>Counter: {interval.counter}</p>
+<p>Interval delay: {delay}ms</p>
+<p>Status: {interval.isActive ? "Running" : "Paused"}</p>
+
+<input type="number" bind:value={delay} min="100" step="100" />
+
+<button onclick={interval.pause} disabled={!interval.isActive}>Pause</button>
+<button onclick={interval.resume} disabled={interval.isActive}>Resume</button>
+<button onclick={interval.reset}>Reset Counter</button>
+```
+
+## Counter
+
+`useInterval` tracks how many times the interval has fired via the reactive `counter` property. Reset it at any time by calling `reset()`.
+
+```svelte
+<script lang="ts">
+	import { useInterval } from "runed";
+
+	const interval = useInterval(1000);
+</script>
+
+<p>Ticks: {interval.counter}</p>
+<button onclick={interval.reset}>Reset</button>
+```
+
+## Callback
+
+Supply an optional `callback` in the options object to run custom logic on each tick. The callback receives the current counter value.
+
+```svelte
+<script lang="ts">
+	import { useInterval } from "runed";
+
+	const interval = useInterval(1000, {
+		callback: (count) => {
+			console.log(`Tick number ${count}`);
+		}
+	});
+</script>
+```
+
+## Reactive delay
+
+Pass a getter function instead of a plain number to make the delay reactive. The interval restarts automatically whenever the getter returns a new value.
+
+```svelte
+<script lang="ts">
+	import { useInterval } from "runed";
+
+	let delay = $state(1000);
+
+	const interval = useInterval(() => delay);
+</script>
+
+<input type="range" bind:value={delay} min="100" max="2000" />
+<p>Delay: {delay}ms</p>
+```
+
+## Options
+
+```svelte
+<script lang="ts">
+	import { useInterval } from "runed";
+
+	const interval = useInterval(1000, {
+		immediate: false,
+		immediateCallback: true,
+		callback: (count) => console.log(count)
+	});
+</script>
+```
+
+<ParamField path="immediate" type="boolean" default="true">
+  Whether to start the interval immediately when `useInterval` is called. Set to `false` to start it manually via `resume()`.
+</ParamField>
+
+<ParamField path="immediateCallback" type="boolean" default="false">
+  When `true`, the callback is executed once immediately each time `resume()` is called before the first tick fires.
+</ParamField>
+
+<ParamField path="callback" type="(count: number) => void">
+  Optional function called on every tick. Receives the current counter value as its argument.
+</ParamField>
+
+## Parameters
+
+<ParamField path="delay" type="number | (() => number)" required>
+  The interval period in milliseconds. Pass a getter function to make the delay reactive.
+</ParamField>
+
+<ParamField path="options" type="UseIntervalOptions">
+  Optional configuration object. See options above.
+</ParamField>
+
+## Return value
+
+<ParamField path="counter" type="number">
+  Reactive count of how many times the interval has ticked since creation or the last `reset()` call.
+</ParamField>
+
+<ParamField path="isActive" type="boolean">
+  Reactive boolean indicating whether the interval is currently running.
+</ParamField>
+
+<ParamField path="pause" type="() => void">
+  Stops the interval without resetting the counter.
+</ParamField>
+
+<ParamField path="resume" type="() => void">
+  Restarts the interval. If `immediateCallback` is `true`, the callback runs once immediately.
+</ParamField>
+
+<ParamField path="reset" type="() => void">
+  Resets the counter to `0`. Does not stop or restart the interval.
+</ParamField>
+
+## Type definitions
+
+```ts
+type UseIntervalOptions = {
+	immediate?: boolean;
+	immediateCallback?: boolean;
+	callback?: (count: number) => void;
+};
+
+type UseIntervalReturn = {
+	pause: () => void;
+	resume: () => void;
+	reset: () => void;
+	readonly isActive: boolean;
+	readonly counter: number;
+};
+
+function useInterval(
+	delay: number | (() => number),
+	options?: UseIntervalOptions
+): UseIntervalReturn;
+```

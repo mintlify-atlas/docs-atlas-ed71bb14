@@ -1,0 +1,65 @@
+---
+title: "IsFocusWithin: Detect focus inside an element in Svelte"
+description: "IsFocusWithin reactively tracks whether keyboard focus is anywhere inside a given element, useful for form group styling and dropdown menu state."
+---
+
+`IsFocusWithin` reactively tracks whether any descendant of a given container element currently holds keyboard focus. It uses `activeElement` under the hood and updates automatically whenever focus moves in or out of the container. This is useful for highlighting form groups, showing dropdown controls, or managing ARIA states based on focus.
+
+## Usage
+
+Pass a getter that returns the container element. The `current` property will be `true` whenever any child of that element is focused.
+
+```svelte
+<script lang="ts">
+  import { IsFocusWithin } from "runed";
+
+  let formElement = $state<HTMLFormElement>();
+  const focusWithinForm = new IsFocusWithin(() => formElement);
+</script>
+
+<p>Focus within form: {focusWithinForm.current}</p>
+<form bind:this={formElement}>
+  <input type="text" placeholder="First name" />
+  <input type="email" placeholder="Email" />
+  <button type="submit">Submit</button>
+</form>
+```
+
+## Custom document or shadow root
+
+`IsFocusWithin` accepts the same options as `ActiveElement`, so you can scope it to a shadow root when working with web components.
+
+```svelte
+<script lang="ts">
+  import { IsFocusWithin } from "runed";
+
+  let container = $state<HTMLElement>();
+  const focusWithin = new IsFocusWithin(() => container, {
+    document: shadowRoot
+  });
+</script>
+```
+
+<Note>
+  `current` is `false` when the node getter returns `null` or `undefined`, so it is safe to use before the element has mounted.
+</Note>
+
+## Type definition
+
+```ts
+interface IsFocusWithinOptions {
+  /** Custom window to use. Defaults to the global window. */
+  window?: Window & typeof globalThis;
+  /** Custom document or shadow root to track focus within. */
+  document?: DocumentOrShadowRoot;
+}
+
+class IsFocusWithin {
+  constructor(
+    node: MaybeGetter<HTMLElement | undefined | null>,
+    options?: IsFocusWithinOptions
+  );
+  /** Whether any descendant of the node currently has focus. */
+  readonly current: boolean;
+}
+```

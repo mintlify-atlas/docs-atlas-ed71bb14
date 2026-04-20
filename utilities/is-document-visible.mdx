@@ -1,0 +1,66 @@
+---
+title: "IsDocumentVisible: Track document visibility in Svelte"
+description: "IsDocumentVisible reactively reflects the browser Page Visibility API, letting you pause work when the tab is hidden and resume when visible."
+---
+
+`IsDocumentVisible` provides a reactive boolean that reflects the current visibility state of the document. It listens to the `visibilitychange` event and updates `current` automatically whenever the user switches tabs or minimises the browser window. A common use case is pausing animations, polling, or media playback while the tab is hidden and resuming when it becomes visible again.
+
+## Usage
+
+```svelte
+<script lang="ts">
+  import { IsDocumentVisible } from "runed";
+
+  const visible = new IsDocumentVisible();
+</script>
+
+<p>Document visible: {visible.current ? "Yes" : "No"}</p>
+```
+
+### Pausing work when the tab is hidden
+
+```svelte
+<script lang="ts">
+  import { IsDocumentVisible } from "runed";
+
+  const visible = new IsDocumentVisible();
+
+  $effect(() => {
+    if (!visible.current) {
+      console.log("Tab hidden — pausing polling.");
+    } else {
+      console.log("Tab visible — resuming polling.");
+    }
+  });
+</script>
+```
+
+<Note>
+In non-browser environments (e.g. SSR), `current` defaults to `false` because `document` is unavailable.
+</Note>
+
+## Options
+
+<ParamField path="window" type="Window">
+  The window object to resolve the document from. Defaults to the global `window`.
+</ParamField>
+
+<ParamField path="document" type="Document">
+  The document object to observe. Defaults to `window.document`. Override in testing environments or when working with iframes.
+</ParamField>
+
+## Type definitions
+
+```ts
+type IsDocumentVisibleOptions = {
+  window?: Window;
+  document?: Document;
+};
+
+class IsDocumentVisible {
+  constructor(options?: IsDocumentVisibleOptions);
+
+  /** True when document.hidden is false; false when the tab is hidden or in a non-browser context. */
+  readonly current: boolean;
+}
+```

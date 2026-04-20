@@ -1,0 +1,106 @@
+---
+title: "IsMounted: Reactive component mount state in Svelte 5"
+description: "IsMounted provides a reactive boolean that is true only after the component has mounted in the browser, useful for guarding browser-only code."
+---
+
+`IsMounted` is a class that tracks whether the component it is instantiated in has been mounted to the DOM. It exposes a single reactive `current` property that starts as `false` and becomes `true` after the first effect runs — which only happens in the browser, never during server-side rendering. This makes it the safest way to gate browser-only code in a Svelte 5 component.
+
+## Usage
+
+Instantiate `IsMounted` at the top of your `<script>` block and read `.current` wherever you need to know if the component is live in the browser:
+
+```svelte
+<script lang="ts">
+	import { IsMounted } from "runed";
+
+	const isMounted = new IsMounted();
+</script>
+
+{#if isMounted.current}
+	<!-- Only rendered after hydration -->
+	<canvas id="chart" />
+{/if}
+```
+
+## SSR safety
+
+During server-side rendering, Svelte does not run `$effect`. Because `IsMounted` sets `current` to `true` only inside an effect, it remains `false` on the server. This means any code gated on `isMounted.current` is guaranteed not to run during SSR, preventing errors from browser-only APIs like `window`, `document`, or `localStorage`.
+
+```svelte
+<script lang="ts">
+	import { IsMounted } from "runed";
+
+	const isMounted = new IsMounted();
+
+	// Safe: only runs after the component mounts in the browser
+	$effect(() => {
+		if (!isMounted.current) return;
+		const chart = document.getElementById("chart");
+		// initialise a canvas chart library...
+	});
+</script>
+```
+
+<Warning>
+  Rendering different content on the server vs. the client can cause hydration mismatches. Wrap client-only content in a way that prevents the server from rendering it at all (e.g., `{#if isMounted.current}`) rather than changing existing rendered output after mount.
+</Warning>
+
+## Equivalent patterns
+
+`IsMounted` is a concise shorthand for these common manual patterns:
+
+<CodeGroup>
+
+```svelte using onMount
+<script lang="ts">
+	import { onMount } from "svelte";
+
+	const isMounted = $state({ current: false });
+
+	onMount(() => {
+		isMounted.current = true;
+	});
+</script>
+```
+
+```svelte using $effect
+<script lang="ts">
+	import { untrack } from "svelte";
+
+	const isMounted = $state({ current: false });
+
+	$effect(() => {
+		untrack(() => (isMounted.current = true));
+	});
+</script>
+```
+
+</CodeGroup>
+
+Both approaches require extra boilerplate and careful use of `untrack` to avoid creating reactive dependencies. `IsMounted` handles all of this internally.
+
+## Lifecycle
+
+| Phase                  | `isMounted.current` |
+| ---------------------- | ------------------- |
+| Server-side rendering  | `false`             |
+| Before first paint     | `false`             |
+| After mount (browser)  | `true`              |
+| After component destroy | `false`            |
+
+`current` resets to `false` when the component is destroyed because the internal effect cleanup runs at that point.
+
+## Instance API
+
+<ParamField path="current" type="boolean">
+  Reactive boolean. `false` during SSR and before the component mounts; `true` after the first effect runs in the browser; `false` again after the component is destroyed.
+</ParamField>
+
+## Type definition
+
+```ts
+class IsMounted {
+	constructor();
+	get current(): boolean;
+}
+```

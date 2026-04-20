@@ -1,0 +1,103 @@
+---
+title: "useGeolocation: Reactive browser geolocation in Svelte"
+description: "useGeolocation wraps the browser Geolocation API, providing reactive coordinates, error state, and locating status with configurable options."
+---
+
+`useGeolocation` wraps the browser's [Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation_API) in a reactive interface. It continuously watches the device position via `navigator.geolocation.watchPosition` and exposes the latest coordinates, any error, and a paused state. You can suspend and resume tracking at any time using the returned `pause` and `resume` functions.
+
+## Usage
+
+```svelte
+<script lang="ts">
+  import { useGeolocation } from "runed";
+
+  const location = useGeolocation();
+</script>
+
+<pre>Coords: {JSON.stringify(location.position.coords, null, 2)}</pre>
+<pre>Located at: {location.position.timestamp}</pre>
+<pre>Error: {JSON.stringify(location.error, null, 2)}</pre>
+<pre>Is Supported: {location.isSupported}</pre>
+
+<button onclick={location.pause} disabled={location.isPaused}>Pause</button>
+<button onclick={location.resume} disabled={!location.isPaused}>Resume</button>
+```
+
+<Warning>
+The browser will prompt the user for location permission on first use. If permission is denied, `error` will be set with a `GeolocationPositionError`. Always check `isSupported` before rendering location data, as the Geolocation API is unavailable in non-browser environments.
+</Warning>
+
+## Options
+
+<ParamField path="immediate" type="boolean" default="true">
+  When `true`, the position watcher starts as soon as `useGeolocation` is called. Set to `false` to defer tracking until you call `resume()`.
+</ParamField>
+
+<ParamField path="enableHighAccuracy" type="boolean" default="true">
+  Passed directly to `PositionOptions`. When `true`, the device uses its most accurate positioning method (e.g. GPS), which may consume more power and take longer.
+</ParamField>
+
+<ParamField path="maximumAge" type="number" default="30000">
+  Maximum age in milliseconds of a cached position that is acceptable to return. `0` forces a fresh position on every call.
+</ParamField>
+
+<ParamField path="timeout" type="number" default="27000">
+  Maximum number of milliseconds the device may take to return a position before an error is reported.
+</ParamField>
+
+## Return value
+
+`useGeolocation` returns a reactive object with the following fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `isSupported` | `boolean` | Whether the Geolocation API is available in the current environment. |
+| `position` | `UseGeolocationPosition` | The most recently received position, including `coords` and `timestamp`. |
+| `position.coords.latitude` | `number` | Latitude in decimal degrees. Initial value is `Infinity` until a fix is obtained. |
+| `position.coords.longitude` | `number` | Longitude in decimal degrees. Initial value is `Infinity` until a fix is obtained. |
+| `position.coords.accuracy` | `number` | Accuracy of the position in metres. |
+| `position.coords.altitude` | `number \| null` | Altitude in metres above sea level, or `null` if unavailable. |
+| `position.coords.altitudeAccuracy` | `number \| null` | Accuracy of altitude in metres, or `null` if unavailable. |
+| `position.coords.heading` | `number \| null` | Direction of travel in degrees clockwise from north, or `null`. |
+| `position.coords.speed` | `number \| null` | Current speed in metres per second, or `null`. |
+| `position.timestamp` | `number` | Unix timestamp (ms) when the position was acquired. |
+| `error` | `GeolocationPositionError \| null` | The last geolocation error, or `null` if none. |
+| `isPaused` | `boolean` | Whether the position watcher is currently paused. |
+| `pause()` | `() => void` | Stops the position watcher. |
+| `resume()` | `() => void` | Restarts the position watcher. |
+
+## Type definitions
+
+```ts
+type UseGeolocationOptions = Partial<PositionOptions> & {
+  /**
+   * Start the watcher immediately on creation.
+   * @defaultValue true
+   */
+  immediate?: boolean;
+};
+
+type UseGeolocationPosition = {
+  timestamp: number;
+  coords: {
+    accuracy: number;
+    latitude: number;
+    longitude: number;
+    altitude: number | null;
+    altitudeAccuracy: number | null;
+    heading: number | null;
+    speed: number | null;
+  };
+};
+
+type UseGeolocationReturn = {
+  readonly isSupported: boolean;
+  readonly position: UseGeolocationPosition;
+  readonly error: GeolocationPositionError | null;
+  readonly isPaused: boolean;
+  pause: () => void;
+  resume: () => void;
+};
+
+function useGeolocation(options?: UseGeolocationOptions): UseGeolocationReturn;
+```

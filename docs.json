@@ -1,122 +1,103 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "Runed",
+  "theme": "willow",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#eb4c24",
+    "light": "#ffffff",
+    "dark": "#eb4c24"
   },
-  "favicon": "/favicon.svg",
-  "navigation": {
-    "tabs": [
-      {
-        "tab": "Guides",
-        "groups": [
-          {
-            "group": "Getting started",
-            "pages": [
-              "index",
-              "quickstart",
-              "development"
-            ]
-          },
-          {
-            "group": "Customization",
-            "pages": [
-              "essentials/settings",
-              "essentials/navigation"
-            ]
-          },
-          {
-            "group": "Writing content",
-            "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
-            ]
-          },
-          {
-            "group": "AI tools",
-            "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "API reference",
-        "groups": [
-          {
-            "group": "API documentation",
-            "pages": [
-              "api-reference/introduction"
-            ]
-          },
-          {
-            "group": "Endpoint examples",
-            "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
-            ]
-          }
-        ]
-      }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
+  "favicon": "https://media.brand.dev/e1c41358-accb-4801-8fb7-9ab3667d1832.png",
   "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
+    "light": "https://media.brand.dev/30a9c4b9-087d-47ef-9455-bfdc7129bb33.svg",
+    "dark": "https://media.brand.dev/30a9c4b9-087d-47ef-9455-bfdc7129bb33.svg"
   },
   "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
     "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
+      "type": "github",
+      "href": "https://github.com/svecosystem/runed"
     }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
   },
   "footer": {
     "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+      "github": "https://github.com/svecosystem/runed"
     }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "getting-started"]
+          },
+          {
+            "group": "State",
+            "pages": [
+              "utilities/persisted-state",
+              "utilities/state-history",
+              "utilities/finite-state-machine",
+              "utilities/context",
+              "utilities/previous",
+              "utilities/debounced",
+              "utilities/throttled"
+            ]
+          },
+          {
+            "group": "Reactivity",
+            "pages": [
+              "utilities/watch",
+              "utilities/resource",
+              "utilities/extract"
+            ]
+          },
+          {
+            "group": "Elements",
+            "pages": [
+              "utilities/active-element",
+              "utilities/element-rect",
+              "utilities/element-size",
+              "utilities/scroll-state",
+              "utilities/is-focus-within",
+              "utilities/is-in-viewport",
+              "utilities/textarea-autosize",
+              "utilities/use-intersection-observer",
+              "utilities/use-mutation-observer",
+              "utilities/use-resize-observer"
+            ]
+          },
+          {
+            "group": "Sensors & Events",
+            "pages": [
+              "utilities/pressed-keys",
+              "utilities/is-idle",
+              "utilities/is-document-visible",
+              "utilities/on-click-outside",
+              "utilities/use-geolocation",
+              "utilities/use-event-listener"
+            ]
+          },
+          {
+            "group": "Utilities",
+            "pages": [
+              "utilities/use-debounce",
+              "utilities/use-throttle",
+              "utilities/use-interval",
+              "utilities/animation-frames",
+              "utilities/bool-attr",
+              "utilities/on-cleanup",
+              "utilities/is-mounted"
+            ]
+          },
+          {
+            "group": "SvelteKit",
+            "pages": [
+              "utilities/use-search-params"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

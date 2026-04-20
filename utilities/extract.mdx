@@ -1,0 +1,112 @@
+---
+title: "extract: Resolve getter functions or static values"
+description: "extract resolves a MaybeGetter value to its plain value, simplifying utility functions that accept both reactive getters and static values."
+---
+
+A common pattern in Svelte 5 libraries is accepting reactive state through getter functions — plain functions that return a value — so that reactivity can cross component boundaries. But many APIs also want to accept a plain static value for convenience. Handling both cases inline quickly becomes repetitive:
+
+```ts
+setTimeout(
+  callback,
+  typeof wait === "function" ? (wait() ?? 250) : (wait ?? 250)
+);
+```
+
+`extract` collapses that boilerplate into a single readable call.
+
+## Usage
+
+`extract` takes a `MaybeGetter<T>` (either a value or a function returning a value) and resolves it to `T`. An optional fallback is returned when the resolved value is `undefined`.
+
+```ts
+import { extract } from "runed";
+
+/**
+ * Triggers confetti at a given interval.
+ * @param intervalProp Time between confetti bursts, in ms. Defaults to 100.
+ */
+function throwConfetti(intervalProp?: MaybeGetter<number | undefined>) {
+	const interval = $derived(extract(intervalProp, 100));
+	// ...
+}
+```
+
+Because `extract` is a plain function with no side effects, it works naturally inside `$derived` to stay reactive when a getter is passed in.
+
+## Behavior
+
+`extract(input, fallback)` resolves its input according to these rules:
+
+| Case | Result |
+| --- | --- |
+| `input` is a non-function value | Returns the value as-is |
+| `input` is `undefined` | Returns the fallback |
+| `input` is a function returning a value | Returns the function's return value |
+| `input` is a function returning `undefined` | Returns the fallback |
+
+The fallback parameter is optional. If omitted, `extract` returns `T | undefined` instead of `T`.
+
+<Tip>
+  Wrap `extract` in `$derived` when you want the resolved value to stay reactive. If the input is a getter, `$derived` will re-evaluate whenever the getter's dependencies change.
+</Tip>
+
+## Examples
+
+### Static value
+
+```ts
+const interval = extract(500);       // 500
+const missing  = extract(undefined); // undefined
+const withFallback = extract(undefined, 100); // 100
+```
+
+### Getter function
+
+```ts
+let delay = $state(300);
+const interval = $derived(extract(() => delay)); // reactive, tracks `delay`
+```
+
+### Getter with undefined return and fallback
+
+```ts
+let delay = $state<number | undefined>(undefined);
+const interval = $derived(extract(() => delay, 100)); // 100 until delay is set
+```
+
+### Inside a utility function
+
+```ts
+import type { MaybeGetter } from "runed";
+import { extract } from "runed";
+
+class Debounced<T> {
+  #value = $state<T>();
+
+  constructor(
+    getter: () => T,
+    wait?: MaybeGetter<number | undefined>
+  ) {
+    $effect(() => {
+      const ms = extract(wait, 250);
+      // ms is always a number — no conditional needed
+    });
+  }
+}
+```
+
+## Types
+
+```ts
+// With fallback — always returns T
+function extract<T>(input: MaybeGetter<T | undefined>, fallback: T): T;
+
+// Without fallback — may return undefined
+function extract<T>(input: MaybeGetter<T | undefined>): T | undefined;
+```
+
+The `MaybeGetter<T>` type used throughout Runed is defined as:
+
+```ts
+type MaybeGetter<T> = T | (() => T);
+```

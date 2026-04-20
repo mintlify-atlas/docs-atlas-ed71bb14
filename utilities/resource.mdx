@@ -1,0 +1,233 @@
+---
+title: "resource: Reactive async data fetching for Svelte 5"
+description: "resource combines reactive state with async data fetching, providing loading states, error handling, request cancellation, and debouncing."
+---
+
+SvelteKit's load functions are the right tool for most data fetching, but they can't easily respond to reactive state changes inside a component. `resource` is built for exactly that case: it watches one or more reactive values, runs an async fetcher whenever they change, and exposes the result along with loading and error states — all reactive, all type-safe.
+
+Built on top of `watch`, it runs after rendering by default. Use `resource.pre()` when you need pre-render execution.
+
+## Usage
+
+```svelte
+<script lang="ts">
+	import { resource } from "runed";
+
+	let id = $state(1);
+
+	const post = resource(
+		() => id,
+		async (id, prevId, { data, refetching, onCleanup, signal }) => {
+			// data        — the previous value returned from the fetcher
+			// refetching  — true when re-running, or the value passed to refetch()
+			// onCleanup   — register a function to call before the next fetch
+			// signal      — AbortSignal; pass to fetch() for automatic cancellation
+			const response = await fetch(`/api/posts?id=${id}`, { signal });
+			return response.json();
+		},
+		{ debounce: 300 }
+	);
+</script>
+
+<input type="number" bind:value={id} />
+
+{#if post.loading}
+	<div>Loading...</div>
+{:else if post.error}
+	<div>Error: {post.error.message}</div>
+{:else}
+	<p>{post.current?.title}</p>
+{/if}
+```
+
+The object returned by `resource` exposes four reactive properties and two methods.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `current` | `Data \| undefined` | The most recent value returned by the fetcher. |
+| `loading` | `boolean` | `true` while a fetch is in flight. |
+| `error` | `Error \| undefined` | Set when the fetcher throws. Cleared on the next successful fetch. |
+| `mutate(value)` | `(value: Data) => void` | Overwrite `current` directly — useful for optimistic updates. |
+| `refetch(info?)` | `(info?: RefetchInfo) => Promise<Data \| undefined>` | Re-run the fetcher immediately with the current source values. |
+
+## Advanced usage
+
+### Multiple dependencies
+
+Pass an array of getters to watch several values simultaneously. The fetcher receives a tuple of their current values.
+
+```svelte
+<script lang="ts">
+	const results = resource(
+		[() => query, () => page],
+		async ([query, page]) => {
+			const res = await fetch(`/api/search?q=${query}&page=${page}`);
+			return res.json();
+		}
+	);
+</script>
+```
+
+### Custom cleanup
+
+Use `onCleanup` to tear down side effects (like `EventSource` connections) before the next fetch runs.
+
+```svelte
+<script lang="ts">
+	const stream = resource(
+		() => streamId,
+		async (id, _, { signal, onCleanup }) => {
+			const eventSource = new EventSource(`/api/stream/${id}`);
+			onCleanup(() => eventSource.close());
+
+			const res = await fetch(`/api/stream/${id}/init`, { signal });
+			return res.json();
+		}
+	);
+</script>
+```
+
+### Pre-render execution
+
+`resource.pre()` uses `watch.pre` internally, so it runs before the DOM is updated.
+
+```svelte
+<script lang="ts">
+	const data = resource.pre(
+		() => query,
+		async (query) => {
+			const res = await fetch(`/api/search?q=${query}`);
+			return res.json();
+		}
+	);
+</script>
+```
+
+### Optimistic updates with mutate
+
+```svelte
+<script lang="ts">
+	const todoList = resource(() => userId, fetchTodos);
+
+	async function addTodo(text: string) {
+		// Optimistically update the UI before the server responds
+		todoList.mutate([...(todoList.current ?? []), { id: "temp", text }]);
+		await saveTodo(text);
+		await todoList.refetch();
+	}
+</script>
+```
+
+## Configuration options
+
+<ParamField path="options.lazy" type="boolean" default="false">
+  When `true`, skips the initial fetch. The resource only fetches when a dependency changes or `refetch()` is called explicitly.
+</ParamField>
+
+<ParamField path="options.once" type="boolean" default="false">
+  When `true`, only fetches once. Subsequent dependency changes are ignored after the first fetch completes.
+</ParamField>
+
+<ParamField path="options.initialValue" type="Data">
+  Provides an initial value for `current` before the first fetch completes. When set, `loading` starts as `false` and `current` is typed as `Data` (non-nullable) instead of `Data | undefined`.
+</ParamField>
+
+<ParamField path="options.debounce" type="number">
+  Milliseconds to debounce rapid dependency changes. The fetcher only runs after the specified delay has elapsed with no new changes. Pending requests are cancelled. Useful for search inputs.
+</ParamField>
+
+<ParamField path="options.throttle" type="number">
+  Milliseconds to throttle rapid dependency changes. Ensures at least this much time passes between fetcher invocations. If called too soon, returns the previous pending promise.
+</ParamField>
+
+<Warning>
+  Use either `debounce` or `throttle`, not both. If both are specified, `debounce` takes precedence and `throttle` is ignored.
+</Warning>
+
+## Features summary
+
+<Columns cols={2}>
+  <Card title="Automatic cancellation" icon="ban">
+    When a dependency changes before the current fetch completes, the in-flight request is cancelled via `AbortSignal`.
+  </Card>
+  <Card title="Loading & error states" icon="circle-exclamation">
+    `loading` and `error` are always in sync with the latest fetch. No manual state management required.
+  </Card>
+  <Card title="Debounce & throttle" icon="gauge">
+    Rate-limit fetches with built-in debounce and throttle options — no external libraries needed.
+  </Card>
+  <Card title="Type safety" icon="shield-check">
+    Return type of `current` is inferred from the fetcher. When `initialValue` is provided, `current` is non-nullable.
+  </Card>
+</Columns>
+
+## Type definitions
+
+```ts
+type ResourceOptions<Data> = {
+  /** Skip initial fetch when true */
+  lazy?: boolean;
+  /** Only fetch once when true */
+  once?: boolean;
+  /** Initial value for the resource */
+  initialValue?: Data;
+  /** Debounce time in milliseconds */
+  debounce?: number;
+  /** Throttle time in milliseconds */
+  throttle?: number;
+};
+
+type ResourceState<Data, HasInitialValue extends boolean = false> = {
+  /** Current value of the resource */
+  current: HasInitialValue extends true ? Data : Data | undefined;
+  /** Whether the resource is currently loading */
+  loading: boolean;
+  /** Error if the fetch failed */
+  error: Error | undefined;
+};
+
+type ResourceReturn<
+  Data,
+  RefetchInfo = unknown,
+  HasInitialValue extends boolean = false,
+> = ResourceState<Data, HasInitialValue> & {
+  /** Update the resource value directly */
+  mutate: (value: Data) => void;
+  /** Re-run the fetcher with current values */
+  refetch: (info?: RefetchInfo) => Promise<Data | undefined>;
+};
+
+type ResourceFetcherRefetchInfo<Data, RefetchInfo = unknown> = {
+  /** Previous data returned from fetcher */
+  data: Data | undefined;
+  /** true when refetching, or the value passed to refetch() */
+  refetching: RefetchInfo | boolean;
+  /** Register a cleanup function called before the next fetch */
+  onCleanup: (fn: () => void) => void;
+  /** AbortSignal for cancelling fetch requests */
+  signal: AbortSignal;
+};
+
+type ResourceFetcher<Source, Data, RefetchInfo = unknown> = (
+  /** Current value of the source */
+  value: Source extends Array<unknown>
+    ? { [K in keyof Source]: Source[K] }
+    : Source,
+  /** Previous value of the source */
+  previousValue: Source extends Array<unknown>
+    ? { [K in keyof Source]: Source[K] }
+    : Source | undefined,
+  info: ResourceFetcherRefetchInfo<Data, RefetchInfo>
+) => Promise<Data>;
+
+function resource<
+  Source,
+  RefetchInfo = unknown,
+  Fetcher extends ResourceFetcher<Source, Awaited<ReturnType<Fetcher>>, RefetchInfo>
+    = ResourceFetcher<Source, any, RefetchInfo>,
+>(
+  source: Getter<Source>,
+  fetcher: Fetcher,
+  options?: ResourceOptions<Awaited<ReturnType<Fetcher>>>
+): ResourceReturn<Awaited<ReturnType<Fetcher>>, RefetchInfo>;
+```

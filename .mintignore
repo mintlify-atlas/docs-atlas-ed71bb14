@@ -5,3 +5,11 @@
 # Draft content
 drafts/
 *.draft.mdx
+
+# Starter kit boilerplate (not used in this project)
+essentials/
+ai-tools/
+api-reference/
+snippets/
+development.mdx
+quickstart.mdx

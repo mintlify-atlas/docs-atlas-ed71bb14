@@ -1,0 +1,183 @@
+---
+title: "AnimationFrames: requestAnimationFrame reactive loop"
+description: "AnimationFrames provides a reactive requestAnimationFrame loop with elapsed time tracking, start/stop controls, and automatic cleanup."
+---
+
+`AnimationFrames` is a class that wraps the browser's [`requestAnimationFrame`](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame) API with a clean, reactive interface. It provides per-frame delta time and timestamps, optional FPS limiting, start/stop/toggle controls, and automatic cleanup when the component is destroyed. Instantiate it inside a Svelte component and the loop starts immediately by default.
+
+## Usage
+
+Pass a callback that receives frame metrics. Use the instance properties to read the current FPS or check whether the loop is running.
+
+```svelte
+<script lang="ts">
+	import { AnimationFrames } from "runed";
+
+	let frames = $state(0);
+	let fpsLimit = $state(10);
+	let delta = $state(0);
+
+	const animation = new AnimationFrames(
+		(args) => {
+			frames++;
+			delta = args.delta;
+		},
+		{ fpsLimit: () => fpsLimit }
+	);
+
+	const stats = $derived(
+		`Frames: ${frames}\nFPS: ${animation.fps.toFixed(0)}\nDelta: ${delta.toFixed(0)}ms`
+	);
+</script>
+
+<pre>{stats}</pre>
+<button onclick={animation.toggle}>
+	{animation.running ? "Stop" : "Start"}
+</button>
+<p>
+	FPS limit: <b>{fpsLimit}</b><i>{fpsLimit === 0 ? " (not limited)" : ""}</i>
+</p>
+<input
+	type="range"
+	bind:value={fpsLimit}
+	min={0}
+	max={144} />
+```
+
+<Note>
+  `AnimationFrames` must be instantiated inside a Svelte component or an active effect root so that the internal `$effect` can register cleanup. The loop stops automatically when the component is destroyed.
+</Note>
+
+## Controlling the loop
+
+The instance exposes three methods for manual control:
+
+<CodeGroup>
+
+```svelte start and stop
+<script lang="ts">
+	import { AnimationFrames } from "runed";
+
+	const animation = new AnimationFrames((args) => {
+		console.log("frame", args.timestamp);
+	});
+</script>
+
+<button onclick={animation.start}>Start</button>
+<button onclick={animation.stop}>Stop</button>
+```
+
+```svelte toggle
+<script lang="ts">
+	import { AnimationFrames } from "runed";
+
+	const animation = new AnimationFrames((args) => {
+		console.log("frame", args.timestamp);
+	});
+</script>
+
+<button onclick={animation.toggle}>
+	{animation.running ? "Stop" : "Start"}
+</button>
+```
+
+</CodeGroup>
+
+## FPS limiting
+
+Set `fpsLimit` in the options to cap how many frames per second the callback is invoked. Pass a reactive getter to change the cap at runtime. Set the limit to `0` (the default) to disable capping.
+
+```svelte
+<script lang="ts">
+	import { AnimationFrames } from "runed";
+
+	let fpsLimit = $state(30);
+
+	const animation = new AnimationFrames(
+		({ delta }) => {
+			// runs at most 30 times per second
+			console.log(`delta: ${delta}ms`);
+		},
+		{ fpsLimit: () => fpsLimit }
+	);
+</script>
+```
+
+## Options
+
+<ParamField path="immediate" type="boolean" default="true">
+  Start the animation loop immediately when the instance is created. Set to `false` to start it manually by calling `start()`.
+</ParamField>
+
+<ParamField path="fpsLimit" type="number | (() => number)" default="0">
+  Maximum frames per second to call the callback. `0` means no limit. Accepts a reactive getter so the cap can change at runtime.
+</ParamField>
+
+<ParamField path="window" type="Window">
+  The `Window` object to use for `requestAnimationFrame`. Useful for testing or non-standard environments.
+</ParamField>
+
+## Callback parameters
+
+The callback receives a single object with the following properties on each frame:
+
+<ParamField path="delta" type="number">
+  Milliseconds elapsed since the previous frame. Use this to make animations frame-rate independent.
+</ParamField>
+
+<ParamField path="timestamp" type="DOMHighResTimeStamp">
+  High-resolution timestamp indicating the time elapsed since the [time origin](https://developer.mozilla.org/en-US/docs/Web/API/DOMHighResTimeStamp#the_time_origin) of the page.
+</ParamField>
+
+## Instance API
+
+<ParamField path="running" type="boolean">
+  Reactive boolean that is `true` while the animation loop is active.
+</ParamField>
+
+<ParamField path="fps" type="number">
+  Reactive current frames per second. Returns `0` when the loop is stopped.
+</ParamField>
+
+<ParamField path="start" type="() => void">
+  Starts the animation loop.
+</ParamField>
+
+<ParamField path="stop" type="() => void">
+  Stops the animation loop and cancels the pending frame.
+</ParamField>
+
+<ParamField path="toggle" type="() => void">
+  Starts the loop if it is stopped; stops it if it is running.
+</ParamField>
+
+## Type definitions
+
+```ts
+type RafCallbackParams = {
+	/** Milliseconds since the last frame. */
+	delta: number;
+	/** High-resolution timestamp from the time origin. */
+	timestamp: DOMHighResTimeStamp;
+};
+
+type AnimationFramesOptions = {
+	immediate?: boolean;
+	fpsLimit?: number | (() => number);
+	window?: Window;
+};
+
+class AnimationFrames {
+	constructor(
+		callback: (params: RafCallbackParams) => void,
+		options?: AnimationFramesOptions
+	);
+
+	get running(): boolean;
+	get fps(): number;
+
+	start(): void;
+	stop(): void;
+	toggle(): void;
+}
+```

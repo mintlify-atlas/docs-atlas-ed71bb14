@@ -1,0 +1,107 @@
+---
+title: "IsInViewport: Reactive viewport visibility detection"
+description: "IsInViewport uses IntersectionObserver to reactively track whether a DOM element is visible in the viewport, with pause, resume, and stop controls."
+---
+
+`IsInViewport` tells you reactively whether a DOM element is currently visible in the viewport. It wraps `useIntersectionObserver` and keeps a boolean `current` property updated as the element scrolls in and out of view. It also exposes the underlying observer so you can pause, resume, or stop observation manually.
+
+## Usage
+
+### Basic usage
+
+```svelte
+<script lang="ts">
+  import { IsInViewport } from "runed";
+
+  let targetNode = $state<HTMLElement>()!;
+  const inViewport = new IsInViewport(() => targetNode);
+</script>
+
+<p bind:this={targetNode}>Target node</p>
+
+<p>Target node in viewport: {inViewport.current}</p>
+```
+
+### One-time detection
+
+The `once` option stops the observer automatically after the first intersection. This is useful for entrance animations or lazy-loading content.
+
+```svelte
+<script lang="ts">
+  import { IsInViewport } from "runed";
+
+  let targetNode = $state<HTMLElement>()!;
+  const inViewport = new IsInViewport(() => targetNode, { once: true });
+</script>
+
+<div
+  bind:this={targetNode}
+  class="transition-opacity {inViewport.current ? 'opacity-100' : 'opacity-0'}"
+>
+  I'll fade in once when first visible, then stop observing
+</div>
+```
+
+### Controlling the observer
+
+Access the underlying observer via `inViewport.observer` to pause, resume, or stop it programmatically.
+
+```svelte
+<script lang="ts">
+  import { IsInViewport } from "runed";
+
+  let targetNode = $state<HTMLElement>()!;
+  const inViewport = new IsInViewport(() => targetNode);
+</script>
+
+<button onclick={() => inViewport.observer.pause()}>Pause</button>
+<button onclick={() => inViewport.observer.resume()}>Resume</button>
+<button onclick={() => inViewport.observer.stop()}>Stop</button>
+
+<p>Observer active: {inViewport.observer.isActive}</p>
+```
+
+<Warning>
+  `observer.isActive` is a getter and cannot be destructured. Always access it as `inViewport.observer.isActive`.
+</Warning>
+
+## Type definition
+
+```ts
+type IsInViewportOptions = UseIntersectionObserverOptions;
+
+class IsInViewport {
+  constructor(
+    node: MaybeGetter<HTMLElement | null | undefined>,
+    options?: IsInViewportOptions
+  );
+  /** Whether the element is currently intersecting the viewport. */
+  get current(): boolean;
+  /** The underlying intersection observer with pause/resume/stop controls. */
+  get observer(): UseIntersectionObserverReturn;
+}
+```
+
+## Options
+
+`IsInViewport` accepts all options from `useIntersectionObserver`:
+
+<ParamField path="once" type="boolean" optional>
+  When `true`, stops observing after the first intersection is detected. Defaults to `false`.
+</ParamField>
+
+<ParamField path="threshold" type="number | number[]" optional>
+  Intersection ratio threshold at which the callback fires. Defaults to `0.1`.
+</ParamField>
+
+<ParamField path="rootMargin" type="string" optional>
+  Margin around the root used to grow or shrink the intersection area, in CSS margin syntax. Defaults to `"0px"`.
+</ParamField>
+
+<ParamField path="root" type="MaybeGetter<HTMLElement | null>" optional>
+  The element used as the viewport for checking visibility. Defaults to the browser viewport.
+</ParamField>
+
+<ParamField path="immediate" type="boolean" optional>
+  Whether to start observing immediately on construction. Set to `false` to defer until `observer.resume()` is called. Defaults to `true`.
+</ParamField>

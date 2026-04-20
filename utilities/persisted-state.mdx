@@ -1,0 +1,162 @@
+---
+title: "PersistedState: Reactive browser storage for Svelte"
+description: "PersistedState stores reactive Svelte 5 state in localStorage or sessionStorage, with optional cross-tab sync and custom serialization."
+---
+
+`PersistedState` provides a reactive state container that automatically persists data to browser storage and optionally synchronizes changes across browser tabs in real-time. Use it whenever you want state to survive page refreshes or be shared across multiple tabs — counters, user preferences, form drafts, and similar values are all good candidates.
+
+## Usage
+
+Initialize `PersistedState` with a unique storage key and an initial value. Access and mutate the value through the `.current` property.
+
+```svelte
+<script lang="ts">
+  import { PersistedState } from "runed";
+
+  const count = new PersistedState("count", 0);
+</script>
+
+<div>
+  <button onclick={() => count.current++}>Increment</button>
+  <button onclick={() => count.current--}>Decrement</button>
+  <button onclick={() => (count.current = 0)}>Reset</button>
+  <p>Count: {count.current}</p>
+</div>
+```
+
+<Note>
+  Refresh the page or open the app in another tab — the count persists and stays in sync across sessions.
+</Note>
+
+### Complex objects
+
+Plain objects and arrays are deeply reactive: mutations to nested properties are automatically persisted. Class instances are not deeply reactive — you must reassign `.current` to persist changes to them.
+
+```ts
+const persistedArray = new PersistedState("foo", ["a", "b"]);
+persistedArray.current.push("c"); // persisted
+
+const persistedObject = new PersistedState("bar", { name: "Bob" });
+persistedObject.current.name = "JG"; // persisted
+
+class Person {
+  name: string;
+  constructor(name: string) {
+    this.name = name;
+  }
+}
+
+const persistedComplexObject = new PersistedState("baz", new Person("Bob"));
+persistedComplexObject.current.name = "JG"; // NOT persisted
+persistedComplexObject.current = new Person("JG"); // persisted
+```
+
+## Configuration options
+
+Pass a third argument to customize storage behavior.
+
+```ts
+const state = new PersistedState("user-preferences", initialValue, {
+  storage: "session",
+  syncTabs: false,
+  connected: false,
+  serializer: {
+    serialize: superjson.stringify,
+    deserialize: superjson.parse,
+  },
+});
+```
+
+<ParamField path="options.storage" type='"local" | "session"' default='"local"'>
+  Which Web Storage API to use. `"local"` persists until explicitly cleared; `"session"` persists until the browser session ends.
+</ParamField>
+
+<ParamField path="options.syncTabs" type="boolean" default="true">
+  When `true`, state changes are synchronized across all open browser tabs via the `storage` event. Only applies to `localStorage`.
+</ParamField>
+
+<ParamField path="options.connected" type="boolean" default="true">
+  Whether the state is connected to storage on initialization. When `false`, changes are kept in memory only until `.connect()` is called.
+</ParamField>
+
+<ParamField path="options.serializer" type="Serializer<T>">
+  Custom `serialize` and `deserialize` functions. Defaults to `JSON.stringify` / `JSON.parse`. Use this to handle types that are not JSON-serializable, such as `Date`.
+</ParamField>
+
+### Connection control
+
+You can defer storage persistence and control it at runtime using `.connect()` and `.disconnect()`.
+
+```ts
+// Start disconnected — changes stay in memory
+const state = new PersistedState("temp-data", initialValue, {
+  connected: false,
+});
+
+state.current = "new value"; // memory only
+
+// Connect when ready — current value is immediately persisted
+state.connect();
+console.log(state.connected); // true
+
+// Disconnect — removes from storage, keeps value in memory
+state.disconnect();
+```
+
+<Warning>
+  Calling `disconnect()` removes the current value from storage but preserves it in memory. Any cross-tab synchronization is also paused.
+</Warning>
+
+### Custom serialization
+
+Provide custom `serialize` and `deserialize` functions to handle types that `JSON.stringify` cannot round-trip, such as `Date` objects.
+
+```ts
+import superjson from "superjson";
+
+const lastAccessed = new PersistedState("last-accessed", new Date(), {
+  serializer: {
+    serialize: superjson.stringify,
+    deserialize: superjson.parse,
+  },
+});
+```
+
+## Type definitions
+
+```ts
+type StorageType = "local" | "session";
+
+type Serializer<T> = {
+  serialize: (value: T) => string;
+  deserialize: (value: string) => T | undefined;
+};
+
+type PersistedStateOptions<T> = {
+  /** @default "local" */
+  storage?: StorageType;
+  /** @default { serialize: JSON.stringify, deserialize: JSON.parse } */
+  serializer?: Serializer<T>;
+  /** @default true */
+  syncTabs?: boolean;
+  /** @default true */
+  connected?: boolean;
+};
+
+class PersistedState<T> {
+  constructor(key: string, initialValue: T, options?: PersistedStateOptions<T>);
+
+  /** The persisted reactive value. Reading and writing goes through storage when connected. */
+  get current(): T;
+  set current(newValue: T);
+
+  /** Whether the instance is currently connected to storage. */
+  get connected(): boolean;
+
+  /** Persists the in-memory value to storage and re-enables cross-tab sync. */
+  connect(): void;
+
+  /** Removes the value from storage and keeps it in memory only. */
+  disconnect(): void;
+}
+```

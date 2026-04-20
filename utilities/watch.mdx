@@ -1,0 +1,149 @@
+---
+title: "watch: Run effects on specific reactive dependencies"
+description: "watch runs a callback when specific Svelte 5 reactive values change, giving you precise control over effect dependencies unlike $effect."
+---
+
+Svelte 5's `$effect` automatically tracks all reactive values read inside it and re-runs whenever any of them change. That's powerful, but it leaves you no way to say "only re-run when _this specific value_ changes." `watch` fills that gap: you pass a getter function that declares your dependencies explicitly, and the callback only fires when those values change — nothing more, nothing less.
+
+## Usage
+
+### watch
+
+`watch` accepts a getter (or array of getters) as its first argument, and runs the callback whenever the value returned by that getter changes. The callback receives the current value and the previous value.
+
+```ts
+import { watch } from "runed";
+
+let count = $state(0);
+watch(() => count, (curr, prev) => {
+	console.log(`count is ${curr}, was ${prev}`);
+});
+```
+
+You can deeply watch an entire object by snapshotting it with `$state.snapshot()`.
+
+```ts
+let user = $state({ name: "bob", age: 20 });
+watch(() => $state.snapshot(user), () => {
+	console.log(`${user.name} is ${user.age} years old`);
+});
+```
+
+Or watch a single nested property.
+
+```ts
+let user = $state({ name: "bob", age: 20 });
+watch(() => user.age, () => {
+	console.log(`User is now ${user.age} years old`);
+});
+```
+
+### Multiple sources
+
+Pass an array of getters to watch several values at once. The callback receives tuples of current and previous values — safe to destructure.
+
+```ts
+let age = $state(20);
+let name = $state("bob");
+watch([() => age, () => name], ([age, name], [prevAge, prevName]) => {
+	console.log(`${name} (was ${prevName}) is now ${age} (was ${prevAge})`);
+});
+```
+
+### Lazy option
+
+By default, `watch` runs the callback immediately on the first render (with the initial values). Set `lazy: true` to skip the initial run and only fire on subsequent changes.
+
+```ts
+watch(() => count, (curr, prev) => {
+	console.log(`count changed to ${curr}`);
+}, { lazy: true });
+```
+
+### watch.pre
+
+`watch.pre` is identical to `watch` but uses `$effect.pre` under the hood, so the callback runs _before_ the DOM is updated rather than after. Use it when you need to read or write to the DOM before Svelte applies its changes.
+
+```ts
+import { watch } from "runed";
+
+watch.pre(() => count, (curr, prev) => {
+	console.log("about to update, count was", prev);
+});
+```
+
+### watchOnce
+
+`watchOnce` fires the callback exactly once — the first time the source changes — then cleans itself up automatically. It does not accept an options object because it is inherently lazy (running it eagerly on mount would be equivalent to just calling the function directly).
+
+```ts
+import { watchOnce } from "runed";
+
+let count = $state(0);
+watchOnce(() => count, (curr, prev) => {
+	console.log(`count changed for the first time: ${prev} → ${curr}`);
+});
+```
+
+### watchOnce.pre
+
+Like `watchOnce`, but uses `$effect.pre` so it runs before the DOM update.
+
+```ts
+import { watchOnce } from "runed";
+
+watchOnce.pre(() => count, (curr, prev) => {
+	console.log("first change (pre-render):", prev, "→", curr);
+});
+```
+
+## Options
+
+<ParamField path="options.lazy" type="boolean" default="false">
+  When `true`, the callback is skipped on the initial run and only fires when the source changes for the first time. Not available on `watchOnce` variants (they are always lazy).
+</ParamField>
+
+## Type definitions
+
+```ts
+type WatchOptions = {
+  /**
+   * If `true`, the effect doesn't run until one of the `sources` changes.
+   * @default false
+   */
+  lazy?: boolean;
+};
+
+// Single source
+function watch<T>(
+  source: Getter<T>,
+  effect: (value: T, previousValue: T | undefined) => void | VoidFunction,
+  options?: WatchOptions
+): void;
+
+// Array of sources
+function watch<T extends Array<unknown>>(
+  sources: { [K in keyof T]: Getter<T[K]> },
+  effect: (
+    values: T,
+    previousValues: { [K in keyof T]: T[K] | undefined }
+  ) => void | VoidFunction,
+  options?: WatchOptions
+): void;
+
+// Single source, fires once
+function watchOnce<T>(
+  source: Getter<T>,
+  effect: (value: T, previousValue: T) => void | VoidFunction
+): void;
+
+// Array of sources, fires once
+function watchOnce<T extends Array<unknown>>(
+  sources: { [K in keyof T]: Getter<T[K]> },
+  effect: (values: T, previousValues: T) => void | VoidFunction
+): void;
+```
+
+<Note>
+  The cleanup function returned from the effect callback is honoured the same way `$effect` handles cleanups — it is called before the next run and when the component is destroyed.
+</Note>

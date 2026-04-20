@@ -1,0 +1,121 @@
+---
+title: "TextareaAutosize: Auto-grow textarea height in Svelte"
+description: "TextareaAutosize automatically adjusts a textarea element's height to fit its content, with optional max height, grow-only mode, and resize callbacks."
+---
+
+`TextareaAutosize` automatically resizes a `<textarea>` element to match its content, eliminating scrollbars while the user types. Internally it creates an invisible off-screen clone of the textarea, copies all relevant computed styles, and measures the clone's scroll height to set the real textarea's height — avoiding layout shifts. It re-measures whenever the content changes, the element is resized, or the element's width changes.
+
+## Usage
+
+Bind the textarea element and a reactive value, then pass them to `TextareaAutosize`.
+
+```svelte
+<script lang="ts">
+  import { TextareaAutosize } from "runed";
+
+  let el = $state<HTMLTextAreaElement>(null!);
+  let value = $state("");
+
+  new TextareaAutosize({
+    element: () => el,
+    input: () => value
+  });
+</script>
+
+<textarea bind:this={el} bind:value></textarea>
+```
+
+As you type, the textarea grows and shrinks to fit the content.
+
+## Grow-only behavior
+
+Use `styleProp: "minHeight"` if you want the textarea to expand but never shrink smaller than the current size.
+
+```svelte
+<script lang="ts">
+  import { TextareaAutosize } from "runed";
+
+  let el = $state<HTMLTextAreaElement>(null!);
+  let value = $state("");
+
+  new TextareaAutosize({
+    element: () => el,
+    input: () => value,
+    styleProp: "minHeight"
+  });
+</script>
+
+<textarea bind:this={el} bind:value></textarea>
+```
+
+## Maximum height
+
+Set `maxHeight` to cap how tall the textarea can grow. Once the content exceeds the limit, a vertical scrollbar appears automatically.
+
+```svelte
+<script lang="ts">
+  import { TextareaAutosize } from "runed";
+
+  let el = $state<HTMLTextAreaElement>(null!);
+  let value = $state("");
+
+  new TextareaAutosize({
+    element: () => el,
+    input: () => value,
+    maxHeight: 300
+  });
+</script>
+
+<textarea bind:this={el} bind:value></textarea>
+```
+
+<Note>
+  `TextareaAutosize` creates one hidden `<textarea>` in `document.body` for measurement. It is removed automatically when the component is destroyed.
+</Note>
+
+## Type definition
+
+```ts
+interface TextareaAutosizeOptions {
+  /** The textarea element to autosize. */
+  element: MaybeGetter<HTMLElement | undefined>;
+  /** A reactive getter returning the current text value. */
+  input: Getter<string>;
+  /** Called whenever the textarea height is updated. */
+  onResize?: () => void;
+  /**
+   * CSS property to control sizing.
+   * "height" grows and shrinks; "minHeight" grows only.
+   * @default "height"
+   */
+  styleProp?: "height" | "minHeight";
+  /** Maximum height in pixels before scroll is enabled. Default: unlimited. */
+  maxHeight?: number;
+}
+
+class TextareaAutosize {
+  constructor(options: TextareaAutosizeOptions);
+}
+```
+
+## Options
+
+<ParamField path="element" type="MaybeGetter<HTMLElement | undefined>" required>
+  A getter returning the `<textarea>` element to resize.
+</ParamField>
+
+<ParamField path="input" type="Getter<string>" required>
+  A reactive getter returning the current text value. This should be the same value bound to the textarea.
+</ParamField>
+
+<ParamField path="styleProp" type='"height" | "minHeight"' optional>
+  The CSS property used to apply the calculated size. Use `"height"` (default) for two-way resize, or `"minHeight"` for grow-only behavior.
+</ParamField>
+
+<ParamField path="maxHeight" type="number" optional>
+  Maximum height in pixels. Once exceeded, `overflow-y: auto` is applied and scrolling is enabled. Defaults to no limit.
+</ParamField>
+
+<ParamField path="onResize" type="() => void" optional>
+  Callback invoked every time the textarea's height is updated.
+</ParamField>

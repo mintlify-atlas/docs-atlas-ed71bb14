@@ -1,0 +1,174 @@
+---
+title: "useIntersectionObserver: IntersectionObserver as a rune"
+description: "useIntersectionObserver wraps the browser IntersectionObserver API, providing reactive entries whenever observed elements change visibility."
+---
+
+`useIntersectionObserver` wraps the browser's `IntersectionObserver` API in a Svelte-native utility. It accepts a target element (or array of elements), a callback invoked with intersection entries, and optional configuration. The observer is automatically connected and cleaned up with the component lifecycle, and exposes `pause`, `resume`, and `stop` controls for manual management.
+
+## Usage
+
+```svelte
+<script lang="ts">
+  import { useIntersectionObserver } from "runed";
+
+  let target = $state<HTMLElement | null>(null);
+  let root = $state<HTMLElement | null>(null);
+
+  let isIntersecting = $state(false);
+
+  useIntersectionObserver(
+    () => target,
+    (entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      isIntersecting = entry.isIntersecting;
+    },
+    { root: () => root }
+  );
+</script>
+
+<div bind:this={root} style="overflow: auto; height: 300px;">
+  <div bind:this={target}>
+    {#if isIntersecting}
+      <p>Target is intersecting</p>
+    {:else}
+      <p>Target is not intersecting</p>
+    {/if}
+  </div>
+</div>
+```
+
+## One-time detection
+
+Use the `once` option to stop observing automatically after the first intersection.
+
+```svelte
+<script lang="ts">
+  import { useIntersectionObserver } from "runed";
+
+  let target = $state<HTMLElement | null>(null);
+  let hasBeenSeen = $state(false);
+
+  useIntersectionObserver(
+    () => target,
+    (entries) => {
+      const entry = entries[0];
+      if (entry?.isIntersecting) {
+        hasBeenSeen = true;
+      }
+    },
+    { once: true }
+  );
+</script>
+
+<div
+  bind:this={target}
+  class="transition-opacity {hasBeenSeen ? 'opacity-100' : 'opacity-0'}"
+>
+  I'll fade in once when first visible, then stop observing
+</div>
+```
+
+## Controlling the observer
+
+The returned object exposes `pause`, `resume`, `stop`, and an `isActive` getter.
+
+<CodeGroup>
+
+```ts pause
+const observer = useIntersectionObserver(/* ... */);
+
+observer.pause();
+```
+
+```ts resume
+const observer = useIntersectionObserver(/* ... */);
+
+observer.resume();
+```
+
+```ts stop
+const observer = useIntersectionObserver(/* ... */);
+
+observer.stop();
+```
+
+```ts isActive
+const observer = useIntersectionObserver(/* ... */);
+
+if (observer.isActive) {
+  // observer is currently running
+}
+```
+
+</CodeGroup>
+
+<Warning>
+  `isActive` is a getter on the returned object and cannot be destructured. Access it as `observer.isActive`, not `const { isActive } = observer`.
+</Warning>
+
+## Type definition
+
+```ts
+interface UseIntersectionObserverOptions {
+  /** Whether to start observing immediately. Default: true. */
+  immediate?: boolean;
+  /** The root element or getter for intersection bounds. Defaults to the viewport. */
+  root?: MaybeGetter<HTMLElement | null | undefined>;
+  /** Margin around the root, in CSS margin syntax. Default: "0px". */
+  rootMargin?: string;
+  /** Intersection ratio threshold(s) to trigger the callback. Default: 0.1. */
+  threshold?: number | number[];
+  /** Stop observing after the first intersection. Default: false. */
+  once?: boolean;
+  /** Custom window object. Defaults to the global window. */
+  window?: Window & typeof globalThis;
+}
+
+type UseIntersectionObserverReturn = {
+  /** Whether the observer is currently active. Cannot be destructured. */
+  readonly isActive: boolean;
+  /** Permanently stops the observer. */
+  stop: () => void;
+  /** Pauses the observer without disconnecting it. */
+  pause: () => void;
+  /** Resumes a paused observer. */
+  resume: () => void;
+};
+
+function useIntersectionObserver(
+  target: MaybeGetter<HTMLElement | HTMLElement[] | null | undefined>,
+  callback: IntersectionObserverCallback,
+  options?: UseIntersectionObserverOptions
+): UseIntersectionObserverReturn;
+```
+
+## Options
+
+<ParamField path="target" type="MaybeGetter<HTMLElement | HTMLElement[] | null>" required>
+  The element or array of elements to observe. Accepts a getter function for reactive binding.
+</ParamField>
+
+<ParamField path="callback" type="IntersectionObserverCallback" required>
+  Called with intersection entries whenever visibility changes.
+</ParamField>
+
+<ParamField path="immediate" type="boolean" optional>
+  Start observing as soon as the utility is created. Defaults to `true`.
+</ParamField>
+
+<ParamField path="root" type="MaybeGetter<HTMLElement | null>" optional>
+  The scrollable container to use as the viewport. Defaults to the browser viewport.
+</ParamField>
+
+<ParamField path="rootMargin" type="string" optional>
+  CSS margin string applied around the root. Grows or shrinks the intersection area. Defaults to `"0px"`.
+</ParamField>
+
+<ParamField path="threshold" type="number | number[]" optional>
+  Ratio of element visibility at which to trigger the callback. Defaults to `0.1`.
+</ParamField>
+
+<ParamField path="once" type="boolean" optional>
+  Automatically stop observing after the first detected intersection. Defaults to `false`.
+</ParamField>

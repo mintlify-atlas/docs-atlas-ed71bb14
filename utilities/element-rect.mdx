@@ -1,0 +1,88 @@
+---
+title: "ElementRect: Reactive bounding rect for DOM elements"
+description: "ElementRect reactively tracks the bounding client rect of a DOM element, updating whenever the element's size or position changes."
+---
+
+`ElementRect` gives you a reactive snapshot of a DOM element's full bounding rectangle — including `width`, `height`, `top`, `left`, `right`, `bottom`, `x`, and `y`. It combines a `ResizeObserver` and a `MutationObserver` internally to stay in sync whenever the element's size, position, or applied styles change.
+
+## Usage
+
+Pass a getter that returns the element you want to measure. Bind the element with `bind:this` and read individual properties or the full `current` rect object.
+
+```svelte
+<script lang="ts">
+  import { ElementRect } from "runed";
+
+  let el = $state<HTMLElement>();
+  const rect = new ElementRect(() => el);
+</script>
+
+<textarea bind:this={el}></textarea>
+
+<p>Width: {rect.width} Height: {rect.height}</p>
+
+<!-- Access all rect properties at once -->
+<pre>{JSON.stringify(rect.current, null, 2)}</pre>
+```
+
+## Setting an initial rect
+
+You can provide an `initialRect` so the values are non-zero before the element mounts.
+
+```svelte
+<script lang="ts">
+  import { ElementRect } from "runed";
+
+  let el = $state<HTMLElement>();
+  const rect = new ElementRect(() => el, {
+    initialRect: new DOMRect(0, 0, 300, 150)
+  });
+</script>
+
+<div bind:this={el}>Content</div>
+<p>Width: {rect.width}</p>
+```
+
+<Tip>
+  Use `ElementSize` instead if you only need `width` and `height` — it is lighter weight and avoids tracking position properties you don't need.
+</Tip>
+
+## Type definition
+
+```ts
+type Rect = Omit<DOMRect, "toJSON">;
+
+interface ElementRectOptions {
+  /** Optional initial rect values before the element mounts. */
+  initialRect?: DOMRect;
+  /** Custom window to use. Defaults to the global window. */
+  window?: Window & typeof globalThis;
+}
+
+class ElementRect {
+  constructor(
+    node: MaybeGetter<HTMLElement | undefined | null>,
+    options?: ElementRectOptions
+  );
+  /** The full bounding rect snapshot. */
+  readonly current: Rect;
+  readonly width: number;
+  readonly height: number;
+  readonly top: number;
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly x: number;
+  readonly y: number;
+}
+```
+
+## Options
+
+<ParamField path="initialRect" type="DOMRect" optional>
+  Sets the initial rect values returned before the observer fires for the first time. Defaults to all zeros.
+</ParamField>
+
+<ParamField path="window" type="Window" optional>
+  A custom `window` object to use, useful for iframes or testing environments.
+</ParamField>

@@ -1,0 +1,61 @@
+---
+title: "activeElement: Reactive focused element tracking"
+description: "activeElement provides reactive access to the currently focused DOM element in your Svelte app, updating automatically on focus changes."
+---
+
+`activeElement` gives you a reactive reference to `document.activeElement` — the DOM element that currently has keyboard focus. It updates synchronously on every focus change, returns `null` when nothing is focused, and safely traverses Shadow DOM boundaries to find the true active element. It is safe to use with SSR and requires no manual event listeners.
+
+## Usage
+
+The simplest usage is to import the pre-created `activeElement` singleton, which tracks focus on the default document.
+
+```svelte
+<script lang="ts">
+  import { activeElement } from "runed";
+</script>
+
+<p>
+  Currently active element:
+  {activeElement.current?.localName ?? "No active element found"}
+</p>
+```
+
+## Custom document or shadow root
+
+If you need to scope focus tracking to a specific shadow root or custom document, instantiate `ActiveElement` directly and pass a `document` option.
+
+```svelte
+<script lang="ts">
+  import { ActiveElement } from "runed";
+
+  const activeElement = new ActiveElement({
+    document: shadowRoot
+  });
+</script>
+
+<p>Active element inside shadow root: {activeElement.current?.localName}</p>
+```
+
+<Note>
+  The `activeElement` named export is a pre-created `ActiveElement` instance scoped to the default window document. Use `new ActiveElement({ document })` when you need a custom scope.
+</Note>
+
+## Type definition
+
+```ts
+interface ActiveElementOptions {
+  /** Custom window to use. Defaults to the global window. */
+  window?: Window & typeof globalThis;
+  /** Custom document or shadow root to track focus within. */
+  document?: DocumentOrShadowRoot;
+}
+
+class ActiveElement {
+  constructor(options?: ActiveElementOptions);
+  /** The currently focused element, or null if nothing is focused. */
+  readonly current: Element | null;
+}
+
+/** Pre-created singleton scoped to the default document. */
+declare const activeElement: ActiveElement;
+```

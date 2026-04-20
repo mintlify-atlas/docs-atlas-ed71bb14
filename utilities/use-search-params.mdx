@@ -1,0 +1,538 @@
+---
+title: "useSearchParams: Typed URL params for SvelteKit apps"
+description: "useSearchParams provides reactive, schema-validated URL search parameters for SvelteKit with type safety, debouncing, compression, and Standard Schema support."
+---
+
+`useSearchParams` provides a reactive, type-safe, and schema-driven way to manage URL search parameters in SvelteKit apps. Instead of manually parsing `URLSearchParams` strings, coercing types, and calling `goto()` on every change, you define a schema once and get a plain reactive object back — read and write parameters like regular properties, and the URL stays in sync automatically. It supports schema validation with default values, URL compression, debouncing, and fine-grained history control.
+
+<Note>
+  `useSearchParams`, `createSearchParamsSchema`, and `validateSearchParams` are all exported from `runed/kit`, not from `runed`. This is a separate entry point that requires `@sveltejs/kit` as a peer dependency.
+
+  ```ts
+  import { useSearchParams, createSearchParamsSchema, validateSearchParams } from "runed/kit";
+  ```
+</Note>
+
+## Requirements
+
+- **`@sveltejs/kit`** must be installed in your project — `useSearchParams` depends on SvelteKit's `page` store and `goto` function internally.
+- A [Standard Schema](https://standardschema.dev/)-compatible validation library is recommended (Zod v3.24+, Valibot, or Arktype), but the built-in `createSearchParamsSchema` helper is available if you prefer no extra dependencies.
+
+## Basic usage
+
+Define your schema once, then use it in both your component and your load function.
+
+**Schema definition (`schemas.ts`)**
+
+```ts
+import { z } from "zod";
+
+export const productSearchSchema = z.object({
+  page: z.coerce.number().default(1),
+  filter: z.string().default(""),
+  sort: z.enum(["newest", "oldest", "price"]).default("newest")
+});
+```
+
+**Component (`+page.svelte`)**
+
+```svelte
+<script lang="ts">
+  import { useSearchParams } from "runed/kit";
+  import { productSearchSchema } from "./schemas";
+
+  const params = useSearchParams(productSearchSchema);
+
+  // Access parameters directly — fully typed
+  const page = $derived(params.page); // number (defaults to 1)
+  const sort = $derived(params.sort); // 'newest' | 'oldest' | 'price'
+
+  // Update parameters directly — URL is updated automatically
+  params.page = 2; // Updates URL to ?page=2
+
+  // Update multiple parameters at once (single URL update)
+  params.update({ page: 3, sort: "oldest" });
+
+  // Reset all parameters to their schema defaults
+  params.reset();
+
+  // Get a URLSearchParams object with all current values
+  params.toURLSearchParams();
+</script>
+
+<!-- Great for binding to input fields -->
+<input type="text" bind:value={params.filter} />
+```
+
+**Load function (`+page.server.ts`)**
+
+```ts
+import { validateSearchParams } from "runed/kit";
+import { productSearchSchema } from "./schemas";
+
+export const load = async ({ url, fetch }) => {
+  // Validate and extract search params — works with compressed and uncompressed URLs
+  const { searchParams } = validateSearchParams(url, productSearchSchema);
+
+  const response = await fetch(`/api/products?${searchParams.toString()}`);
+  return {
+    products: await response.json()
+  };
+};
+```
+
+## Schema examples
+
+<Tabs>
+  <Tab title="Zod">
+    ```ts
+    import { z } from "zod";
+
+    const productSearchSchema = z.object({
+      page: z.coerce.number().default(1),
+      filter: z.string().default(""),
+      sort: z.enum(["newest", "oldest", "price"]).default("newest")
+    });
+
+    const params = useSearchParams(productSearchSchema);
+    // params.page → number
+    // params.sort → 'newest' | 'oldest' | 'price'
+    ```
+  </Tab>
+  <Tab title="Valibot">
+    ```ts
+    import * as v from "valibot";
+
+    const productSearchSchema = v.object({
+      page: v.optional(v.fallback(v.number(), 1), 1),
+      filter: v.optional(v.fallback(v.string(), ""), ""),
+      sort: v.optional(
+        v.fallback(v.picklist(["newest", "oldest", "price"]), "newest"),
+        "newest"
+      )
+    });
+
+    const params = useSearchParams(productSearchSchema);
+    ```
+  </Tab>
+  <Tab title="Arktype">
+    ```ts
+    import { type } from "arktype";
+
+    const productSearchSchema = type({
+      page: "number = 1",
+      filter: 'string = ""',
+      sort: '"newest" | "oldest" | "price" = "newest"'
+    });
+
+    const params = useSearchParams(productSearchSchema);
+    ```
+  </Tab>
+  <Tab title="createSearchParamsSchema">
+    ```ts
+    import { createSearchParamsSchema, useSearchParams } from "runed/kit";
+
+    const productSearchSchema = createSearchParamsSchema({
+      page: { type: "number", default: 1 },
+      filter: { type: "string", default: "" },
+      sort: { type: "string", default: "newest" }
+    });
+
+    const params = useSearchParams(productSearchSchema);
+    ```
+
+    No external dependencies required. See [createSearchParamsSchema](#createsearchparamsschema) for full details on supported types.
+  </Tab>
+</Tabs>
+
+## Configuration options
+
+Pass an options object as the second argument to `useSearchParams`.
+
+<ParamField path="options.showDefaults" type="boolean" default="false">
+  When `true`, parameters that are set to their default values will be included in the URL. When `false` (default), parameters at their defaults are omitted, keeping URLs clean.
+</ParamField>
+
+<ParamField path="options.debounce" type="number" default="0">
+  Milliseconds to delay URL updates after a parameter changes. Useful when binding to text inputs — prevents a new history entry on every keystroke. When using debounce, call `params.cleanup()` in an `$effect` cleanup to prevent timer leaks.
+
+  ```svelte
+  <script>
+    const params = useSearchParams(schema, { debounce: 300 });
+
+    $effect(() => {
+      return () => params.cleanup();
+    });
+  </script>
+
+  <input type="text" bind:value={params.filter} />
+  ```
+</ParamField>
+
+<ParamField path="options.pushHistory" type="boolean" default="true">
+  Controls whether URL updates push a new entry onto the browser history stack. Set to `false` to replace the current entry instead — useful for search/filter UIs where you don't want back-button spam.
+</ParamField>
+
+<ParamField path="options.compress" type="boolean" default="false">
+  When `true`, all parameters are serialized to JSON, compressed with [lz-string](https://github.com/pieroxy/lz-string), and stored in a single URL parameter (named `_data` by default). This produces shorter, opaque URLs. Use `validateSearchParams` with the same `compressedParamName` on the server side to decompress.
+
+  ```ts
+  // Client — compress all params into ?_compressed=N4IgDgTg9g...
+  const params = useSearchParams(schema, {
+    compress: true,
+    compressedParamName: "_compressed"
+  });
+  ```
+</ParamField>
+
+<ParamField path="options.compressedParamName" type="string" default="_data">
+  The URL parameter name used to store compressed data when `compress: true`. Override this if `_data` conflicts with a key in your schema, or if you simply prefer a different name.
+</ParamField>
+
+<ParamField path="options.updateURL" type="boolean" default="true">
+  When `false`, parameter values are kept in memory only and the URL is never modified. This is useful for in-memory filter state that you don't want reflected in the URL. Note: when `false`, the `compress` option is ignored.
+</ParamField>
+
+<ParamField path="options.noScroll" type="boolean" default="false">
+  When `true`, the page does not scroll to the top when the URL is updated. Useful if you want to preserve the user's scroll position during parameter changes.
+</ParamField>
+
+<ParamField path="options.dateFormats" type="Record<string, 'date' | 'datetime'>">
+  Controls how `Date` fields are serialized in the URL on a per-field basis. Works with any validator (Zod, Valibot, Arktype, or `createSearchParamsSchema`).
+
+  - `'date'`: Serializes as `YYYY-MM-DD` (e.g. `2025-10-21`) — ideal for calendar dates and birth dates.
+  - `'datetime'`: Serializes as full ISO 8601 (e.g. `2025-10-21T18:18:14.196Z`) — ideal for timestamps.
+
+  If omitted, all dates default to `'datetime'` format.
+
+  ```ts
+  const params = useSearchParams(zodSchema, {
+    dateFormats: {
+      birthDate: "date",    // → ?birthDate=1990-01-15
+      createdAt: "datetime" // → ?createdAt=2023-01-01T10:30:00.000Z
+    }
+  });
+  ```
+</ParamField>
+
+## `createSearchParamsSchema`
+
+A lightweight built-in schema creator that requires no external validation library. It implements the [Standard Schema](https://standardschema.dev/) interface, so it works as a drop-in replacement for Zod/Valibot/Arktype.
+
+**Supported types**
+
+| Type      | Description                                                      |
+| --------- | ---------------------------------------------------------------- |
+| `string`  | Stored directly in the URL: `?filter=red`                        |
+| `number`  | Stored directly: `?page=2`. Coerced from string on parse.        |
+| `boolean` | Stored as `true`/`false` string: `?active=true`                  |
+| `date`    | Stored as ISO 8601 or `YYYY-MM-DD` string (see `dateFormat`)     |
+| `array`   | Stored as JSON string: `?tags=["sale","featured"]`               |
+| `object`  | Stored as JSON string: `?config={"theme":"dark","fontSize":14}`  |
+
+```ts
+import { createSearchParamsSchema, useSearchParams } from "runed/kit";
+
+const productSearchSchema = createSearchParamsSchema({
+  // Primitive types with defaults
+  page: { type: "number", default: 1 },
+  filter: { type: "string", default: "" },
+  sort: { type: "string", default: "newest" },
+
+  // Array type — arrayType specifies the element type for TypeScript inference
+  tags: {
+    type: "array",
+    default: ["new"],
+    arrayType: "" // inferred as string[]
+  },
+
+  // Object type — objectType specifies the shape for TypeScript inference
+  config: {
+    type: "object",
+    default: { theme: "light" },
+    objectType: { theme: "" } // inferred as { theme: string }
+  }
+});
+
+const params = useSearchParams(productSearchSchema);
+```
+
+**Limitations of `createSearchParamsSchema`**
+
+- Array type validates that the value is an array, but does not validate individual array items.
+- Object type validates that the value is a non-null object, but does not validate nested properties.
+- No custom validation rules, refinements, or transformations.
+- No granular nested reactivity (see [Reactivity limitations](#reactivity-limitations)).
+
+For complex validation (refined rules, nested validation, etc.), use a dedicated library like Zod instead.
+
+## Date handling
+
+### Using `dateFormats` in `createSearchParamsSchema`
+
+You can set the date format per-field in the schema definition itself using the `dateFormat` property:
+
+```ts
+const schema = createSearchParamsSchema({
+  // Date-only format — great for birth dates and event dates
+  birthDate: {
+    type: "date",
+    default: new Date("1990-01-15"),
+    dateFormat: "date"
+  },
+  // Full datetime — great for timestamps
+  createdAt: {
+    type: "date",
+    default: new Date(),
+    dateFormat: "datetime"
+  },
+  // No format specified — defaults to 'datetime'
+  updatedAt: {
+    type: "date",
+    default: new Date()
+  }
+});
+
+const params = useSearchParams(schema);
+// URL: ?birthDate=1990-01-15&createdAt=2023-01-01T10:30:00.000Z&updatedAt=2023-12-25T18:30:00.000Z
+```
+
+### Practical date input example
+
+```svelte
+<script lang="ts">
+  import { useSearchParams, createSearchParamsSchema } from "runed/kit";
+
+  const schema = createSearchParamsSchema({
+    eventDate: {
+      type: "date",
+      default: new Date("2025-01-01"),
+      dateFormat: "date"
+    },
+    createdAt: {
+      type: "date",
+      default: new Date(),
+      dateFormat: "datetime"
+    }
+  });
+
+  const params = useSearchParams(schema);
+</script>
+
+<label>
+  Event Date:
+  <input
+    type="date"
+    value={params.eventDate.toISOString().split("T")[0]}
+    oninput={(e) => (params.eventDate = new Date(e.target.value))} />
+</label>
+
+<label>
+  Created At:
+  <input
+    type="datetime-local"
+    value={params.createdAt.toISOString().slice(0, 16)}
+    oninput={(e) => (params.createdAt = new Date(e.target.value))} />
+</label>
+
+<!-- URL: ?eventDate=2025-01-01&createdAt=2025-10-21T18:18:14.196Z -->
+```
+
+### Custom serialization with Zod codecs
+
+For full control over how values move between the URL and your app, use [Zod codecs](https://zod.dev/?id=codec) (requires Zod v4.1.0+). A codec defines a `decode` function (URL string → JS type) and an `encode` function (JS type → URL string), and they work automatically with both `useSearchParams` and `validateSearchParams`.
+
+```ts
+import { z } from "zod";
+
+// Store a Date as a Unix timestamp integer — more compact than ISO 8601
+const unixTimestampCodec = z.codec(
+  z.coerce.number(), // Input: number parsed from URL string
+  z.date(),          // Output: Date object in your app
+  {
+    decode: (timestamp) => new Date(timestamp * 1000), // number → Date
+    encode: (date) => Math.floor(date.getTime() / 1000) // Date → number
+  }
+);
+
+// Store a Date as YYYY-MM-DD string
+const dateOnlyCodec = z.codec(
+  z.string(),
+  z.date(),
+  {
+    decode: (str) => new Date(str + "T00:00:00.000Z"),
+    encode: (date) => date.toISOString().split("T")[0]
+  }
+);
+
+// Store a numeric ID in base-36 for shorter URLs
+const compactIdCodec = z.codec(
+  z.string(),
+  z.number(),
+  {
+    decode: (str) => parseInt(str, 36),  // "abc123" → 225249695
+    encode: (num) => num.toString(36)    // 225249695 → "abc123"
+  }
+);
+```
+
+Use codecs in a schema like any other Zod field:
+
+```ts
+const searchSchema = z.object({
+  query: z.string().default(""),
+  page: z.coerce.number().default(1),
+  createdAfter: unixTimestampCodec.default(new Date("2024-01-01")),
+  birthDate: dateOnlyCodec.default(new Date("1990-01-15")),
+  productId: compactIdCodec.optional()
+});
+
+const params = useSearchParams(searchSchema);
+// params.createdAfter → Date object, URL stores integer: ?createdAfter=1704067200
+// params.birthDate   → Date object, URL stores string:  ?birthDate=1990-01-15
+```
+
+**Codecs vs `dateFormats` at a glance**
+
+| Feature | `dateFormats` option | Zod codecs |
+| --- | --- | --- |
+| Setup | Simple | More configuration |
+| Date formats | `date` and `datetime` only | Any custom format |
+| URL size | Standard | Can be optimized (e.g., Unix timestamps) |
+| Type conversions | Date fields only | Any type |
+| Works with | All validators | Zod only (v4.1.0+) |
+
+Codecs are applied automatically when you call `validateSearchParams` on the server — no extra configuration needed.
+
+## `validateSearchParams`
+
+A server-side utility that extracts and validates URL parameters using the same schema you use in your component. It handles both regular and compressed URLs, and returns an object with `searchParams` (a `URLSearchParams` instance ready for use in `fetch` calls) and `data` (the typed, validated object).
+
+```ts
+import { validateSearchParams } from "runed/kit";
+import { productSchema } from "./schemas";
+
+export const load = async ({ url, fetch }) => {
+  const { searchParams, data } = validateSearchParams(url, productSchema, {
+    compressedParamName: "_compressed", // Match the client-side option if used
+    dateFormats: {
+      birthDate: "date",
+      createdAt: "datetime"
+    }
+  });
+
+  // searchParams is a URLSearchParams object — pass directly to fetch
+  const response = await fetch(`/api/products?${searchParams.toString()}`);
+  return {
+    products: await response.json()
+  };
+};
+```
+
+**Parameters**
+
+<ParamField path="url" type="URL" required>
+  The `URL` object from the SvelteKit load function's event argument.
+</ParamField>
+
+<ParamField path="schema" type="StandardSchemaV1" required>
+  The same schema used in `useSearchParams` on the client.
+</ParamField>
+
+<ParamField path="options.compressedParamName" type="string" default="_data">
+  Custom name for the compressed parameter. Must match the `compressedParamName` used in `useSearchParams` if compression is enabled.
+</ParamField>
+
+<ParamField path="options.dateFormats" type="Record<string, 'date' | 'datetime'>">
+  Map of field names to date formats. Must match the `dateFormats` used in `useSearchParams` to ensure consistent serialization between client and server.
+</ParamField>
+
+**Return value**
+
+<ParamField path="searchParams" type="URLSearchParams">
+  A `URLSearchParams` object containing all validated parameter values, ready to be appended to a fetch URL.
+</ParamField>
+
+<ParamField path="data" type="StandardSchemaV1.InferOutput<Schema>">
+  The validated, typed parameter object — the same shape as what `useSearchParams` exposes in the component.
+</ParamField>
+
+## Reactivity limitations
+
+<Warning>
+  `useSearchParams` provides **top-level reactivity only**. Direct property assignment on the returned object triggers URL updates, but mutations to nested objects or arrays do not.
+
+  ```svelte
+  <script>
+    const params = useSearchParams(schema);
+
+    // ✅ These trigger URL updates
+    params.page = 2;
+    params.filter = "active";
+    params.config = { theme: "dark", size: "large" };
+    params.items = [...params.items, newItem];
+
+    // ❌ These do NOT trigger URL updates
+    params.config.theme = "dark";    // nested object property
+    params.items.push(newItem);      // array method
+    params.items[0].name = "updated"; // array item property
+    delete params.config.oldProp;    // property deletion
+  </script>
+  ```
+
+  Always reassign the entire top-level value when updating nested data:
+
+  ```ts
+  // Instead of: params.config.theme = 'dark'
+  params.config = { ...params.config, theme: "dark" };
+
+  // Instead of: params.items.push(newItem)
+  params.items = [...params.items, newItem];
+  ```
+
+  This design was chosen for simplicity, TypeScript compatibility, and predictable performance. Deep proxy-based reactivity would require significant additional complexity.
+</Warning>
+
+## Type definitions
+
+```ts
+interface SearchParamsOptions {
+  /** Show params at their defaults in the URL. @default false */
+  showDefaults?: boolean;
+  /** Milliseconds to debounce URL updates. @default 0 */
+  debounce?: number;
+  /** Push new history entries on update. @default true */
+  pushHistory?: boolean;
+  /** Compress all params into a single lz-string parameter. @default false */
+  compress?: boolean;
+  /** Name of the compressed parameter. @default '_data' */
+  compressedParamName?: string;
+  /** Update the URL on change; false = in-memory only. @default true */
+  updateURL?: boolean;
+  /** Preserve scroll position on URL updates. @default false */
+  noScroll?: boolean;
+  /** Per-field date serialization format. @default undefined */
+  dateFormats?: Record<string, "date" | "datetime">;
+}
+
+type ReturnUseSearchParams<Schema extends StandardSchemaV1> = {
+  [key: string]: any; // Typed, reactive params from the schema
+
+  /** Update multiple parameters in a single URL update. */
+  update(values: Partial<StandardSchemaV1.InferOutput<Schema>>): void;
+
+  /** Reset all parameters to their schema defaults. */
+  reset(showDefaults?: boolean): void;
+
+  /** Return a URLSearchParams with all current parameter values. */
+  toURLSearchParams(): URLSearchParams;
+};
+
+type SchemaTypeConfig<ArrayType = unknown, ObjectType = unknown> =
+  | { type: "string"; default?: string }
+  | { type: "number"; default?: number }
+  | { type: "boolean"; default?: boolean }
+  | { type: "array"; default?: ArrayType[]; arrayType?: ArrayType }
+  | { type: "object"; default?: ObjectType; objectType?: ObjectType }
+  | { type: "date"; default?: Date; dateFormat?: "date" | "datetime" };
+```

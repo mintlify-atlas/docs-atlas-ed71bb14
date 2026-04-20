@@ -1,0 +1,144 @@
+---
+title: "useDebounce: Debounce any function in Svelte 5"
+description: "useDebounce returns a debounced version of any function, delaying execution until a specified period of inactivity has passed since the last call."
+---
+
+`useDebounce` wraps any callback and delays its execution until a specified period of inactivity has elapsed since the last call. Every time the debounced function is invoked before the wait period expires, the timer resets. This makes it ideal for situations like search input handling, form auto-save, or window resize callbacks where you want to act only after the user has stopped a rapid sequence of actions.
+
+## Usage
+
+The debounced function can be called just like the original. Pass the wait duration as a plain number or as a reactive getter so the delay can change at runtime.
+
+```svelte
+<script lang="ts">
+	import { useDebounce } from "runed";
+
+	let count = $state(0);
+	let logged = $state("");
+	let isFirstTime = $state(true);
+	let debounceDuration = $state(1000);
+
+	const logCount = useDebounce(
+		() => {
+			if (isFirstTime) {
+				isFirstTime = false;
+				logged = `You pressed the button ${count} times!`;
+			} else {
+				logged = `You pressed the button ${count} times since last time!`;
+			}
+			count = 0;
+		},
+		() => debounceDuration
+	);
+
+	function ding() {
+		count++;
+		logCount();
+	}
+</script>
+
+<input type="number" bind:value={debounceDuration} />
+<button onclick={ding}>DING DING DING</button>
+<button onclick={logCount.runScheduledNow} disabled={!logCount.pending}>Run now</button>
+<button onclick={logCount.cancel} disabled={!logCount.pending}>Cancel message</button>
+<p>{logged || "Press the button!"}</p>
+```
+
+<Tip>
+  The debounced function returns a `Promise` that resolves with the callback's return value when it eventually executes. You can `await` it to get the result.
+</Tip>
+
+## Awaiting the result
+
+Because `useDebounce` returns a promise-based wrapper, you can await the debounced call and react to the final resolved value:
+
+```svelte
+<script lang="ts">
+	import { useDebounce } from "runed";
+
+	const search = useDebounce(async (query: string) => {
+		const results = await fetch(`/api/search?q=${query}`).then((r) => r.json());
+		return results;
+	}, 400);
+
+	async function onInput(e: Event) {
+		const value = (e.target as HTMLInputElement).value;
+		const results = await search(value);
+		console.log(results);
+	}
+</script>
+```
+
+## Controlling pending calls
+
+The returned function exposes two additional methods for controlling a pending invocation before the timer fires.
+
+<CodeGroup>
+
+```svelte run now
+<script lang="ts">
+	import { useDebounce } from "runed";
+
+	const save = useDebounce(() => console.log("saved!"), 1000);
+</script>
+
+<!-- Flush the pending call immediately -->
+<button onclick={save.runScheduledNow} disabled={!save.pending}>Save now</button>
+```
+
+```svelte cancel
+<script lang="ts">
+	import { useDebounce } from "runed";
+
+	const save = useDebounce(() => console.log("saved!"), 1000);
+</script>
+
+<!-- Discard the pending call without running it -->
+<button onclick={save.cancel} disabled={!save.pending}>Cancel</button>
+```
+
+</CodeGroup>
+
+## Parameters
+
+<ParamField path="callback" type="(...args: Args) => Return" required>
+  The function to debounce. Receives the same arguments as the debounced wrapper and may be synchronous or async.
+</ParamField>
+
+<ParamField path="wait" type="number | (() => number)" default="250">
+  The delay in milliseconds. Accepts a plain number or a getter function — use a getter to make the delay reactive so it can change at runtime.
+</ParamField>
+
+## Return value
+
+`useDebounce` returns a function with the same signature as `callback` plus the following additional properties:
+
+<ParamField path="pending" type="boolean">
+  Reactive boolean that is `true` while a call is scheduled but has not yet executed.
+</ParamField>
+
+<ParamField path="runScheduledNow" type="() => Promise<void>">
+  Cancels the current timer and immediately executes the pending call.
+</ParamField>
+
+<ParamField path="cancel" type="() => void">
+  Cancels the pending call. The returned promise (if any) will be rejected with `"Cancelled"`.
+</ParamField>
+
+## Type definitions
+
+```ts
+type UseDebounceReturn<Args extends unknown[], Return> = ((
+	this: unknown,
+	...args: Args
+) => Promise<Return>) & {
+	cancel: () => void;
+	runScheduledNow: () => Promise<void>;
+	pending: boolean;
+};
+
+function useDebounce<Args extends unknown[], Return>(
+	callback: (...args: Args) => Return,
+	wait?: number | (() => number | undefined)
+): UseDebounceReturn<Args, Return>;
+```

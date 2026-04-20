@@ -1,0 +1,95 @@
+---
+title: "Throttled: Rate-limit reactive state updates in Svelte"
+description: "Throttled wraps useThrottle to return reactive state that updates at most once per interval, useful for scroll and resize handlers."
+---
+
+`Throttled` takes a reactive getter and returns a class whose `.current` value updates at most once per interval, no matter how frequently the source changes. Unlike debouncing — which waits for a quiet period — throttling guarantees a minimum time between updates. Use it for high-frequency event sources such as scroll position, window resize, mouse movement, or real-time sensor data.
+
+## Usage
+
+Pass a getter and an interval in milliseconds. The returned instance's `.current` reflects the source, but updates no more than once every `wait` ms.
+
+```svelte
+<script lang="ts">
+  import { Throttled } from "runed";
+
+  let search = $state("");
+  const throttled = new Throttled(() => search, 500);
+</script>
+
+<div>
+  <input bind:value={search} />
+  <p>You searched for: <b>{throttled.current}</b></p>
+</div>
+```
+
+The default interval is 250 ms if you omit the second argument.
+
+### Cancelling and setting immediately
+
+You can cancel a pending update or bypass the throttle to set a value right away.
+
+```ts
+let count = $state(0);
+const throttled = new Throttled(() => count, 500);
+
+count = 1;
+throttled.cancel();
+// pending update cancelled
+console.log(throttled.current); // 0
+
+count = 2;
+console.log(throttled.current); // still 0 (interval has not elapsed)
+throttled.setImmediately(count);
+console.log(throttled.current); // 2
+```
+
+<Tip>
+  Use `setImmediately` when you need to force a final sync — for example, after a drag operation ends — without waiting for the next throttle interval.
+</Tip>
+
+## Debouncing vs. throttling
+
+<CardGroup cols={2}>
+  <Card title="Debounced" icon="hourglass">
+    Waits until the source is **stable** for the specified duration before updating. Best for inputs where you only care about the final resting value.
+  </Card>
+  <Card title="Throttled" icon="gauge">
+    Updates at most **once per interval** regardless of how often the source changes. Best for continuous streams where you want regular snapshots.
+  </Card>
+</CardGroup>
+
+## API reference
+
+<ParamField path="current" type="T">
+  The throttled value. Updates at most once per `wait` ms.
+</ParamField>
+
+<ParamField path="cancel" type="() => void">
+  Cancels any pending update. `.current` remains at its last settled value.
+</ParamField>
+
+<ParamField path="setImmediately" type="(value: T) => void">
+  Sets `.current` to the given value immediately and cancels any pending update.
+</ParamField>
+
+## Type definitions
+
+```ts
+class Throttled<T> {
+  /**
+   * @param getter  A function returning the reactive value to throttle.
+   * @param wait    Minimum interval in milliseconds between updates. Defaults to 250.
+   */
+  constructor(getter: () => T, wait?: number | (() => number));
+
+  /** The throttled value. */
+  get current(): T;
+
+  /** Cancel any pending update. */
+  cancel(): void;
+
+  /** Set `.current` immediately and cancel any pending update. */
+  setImmediately(value: T): void;
+}
+```

@@ -1,0 +1,115 @@
+---
+title: "boolAttr: Convert booleans to HTML attribute values"
+description: "boolAttr converts a boolean value to the appropriate HTML attribute string — returning the attribute name when true, or undefined when false."
+---
+
+`boolAttr` converts any value to either an empty string (`""`) or `undefined` for use with HTML attributes where the presence of the attribute — not its value — communicates state. This matches how native boolean attributes like `disabled` and `checked` work in HTML: the browser treats the attribute as truthy simply because it is present, regardless of the value assigned to it.
+
+## The problem
+
+When you assign a boolean directly to a non-native attribute in Svelte, the attribute renders with a string value even when `false`:
+
+```svelte
+<!-- Renders as: <div data-active="true"> -->
+<div data-active={true}>Content</div>
+
+<!-- Renders as: <div data-active="false"> — attribute still present! -->
+<div data-active={false}>Content</div>
+```
+
+CSS selectors like `[data-active]` will match both cases, making it impossible to distinguish the two states purely through CSS.
+
+## Solution
+
+`boolAttr` makes the attribute absent when `false` and present (with no value) when `true`:
+
+```svelte
+<script lang="ts">
+	import { boolAttr } from "runed";
+
+	let isActive = $state(true);
+	let isLoading = $state(false);
+</script>
+
+<!-- Renders as: <div data-active> -->
+<div data-active={boolAttr(isActive)}>Active content</div>
+
+<!-- Renders as: <div> (no data-loading attribute) -->
+<div data-loading={boolAttr(isLoading)}>Loading content</div>
+```
+
+Now `[data-active]` matches only the active element, and `[data-loading]` matches only the loading element.
+
+## ARIA attributes
+
+ARIA boolean attributes follow the same presence-based convention. Use `boolAttr` to keep them semantically correct:
+
+```svelte
+<script lang="ts">
+	import { boolAttr } from "runed";
+
+	let isExpanded = $state(false);
+	let isDisabled = $state(true);
+</script>
+
+<button
+	aria-expanded={boolAttr(isExpanded)}
+	aria-disabled={boolAttr(isDisabled)}
+	onclick={() => (isExpanded = !isExpanded)}
+>
+	Toggle panel
+</button>
+```
+
+<Note>
+  Standard ARIA attributes like `aria-expanded` accept both `"true"` and `"false"` as string values, so they are not strictly boolean. Use `boolAttr` for custom `data-*` flags; prefer explicit string values (`"true"` / `"false"`) for ARIA where the spec requires them.
+</Note>
+
+## Tailwind CSS data-attribute variants
+
+`boolAttr` pairs naturally with Tailwind's data-attribute variant syntax, which targets attribute presence rather than value:
+
+```svelte
+<script lang="ts">
+	import { boolAttr } from "runed";
+
+	let loading = $state(false);
+	let active = $state(true);
+</script>
+
+<!-- data-[loading]:opacity-50 applies only when data-loading is present -->
+<button
+	data-loading={boolAttr(loading)}
+	data-active={boolAttr(active)}
+	class="data-[loading]:opacity-50 data-[loading]:pointer-events-none data-[active]:ring-2"
+>
+	Submit
+</button>
+```
+
+<Tip>
+  With `boolAttr`, Tailwind variants like `data-[active]:opacity-100` are more concise and reliable than value-based selectors like `data-[active='true']:opacity-100`.
+</Tip>
+
+## Parameters
+
+<ParamField path="value" type="unknown" required>
+  Any value to convert. Truthy values produce `""` (empty string); falsy values produce `undefined`, which causes Svelte to omit the attribute entirely.
+</ParamField>
+
+## Return value
+
+| Input    | Output      | Rendered attribute |
+| -------- | ----------- | ------------------ |
+| `true`   | `""`        | `data-foo`         |
+| `1`      | `""`        | `data-foo`         |
+| `"text"` | `""`        | `data-foo`         |
+| `false`  | `undefined` | *(omitted)*        |
+| `0`      | `undefined` | *(omitted)*        |
+| `null`   | `undefined` | *(omitted)*        |
+
+## Type definition
+
+```ts
+function boolAttr(value: unknown): "" | undefined;
+```

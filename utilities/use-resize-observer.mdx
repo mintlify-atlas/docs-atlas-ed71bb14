@@ -1,0 +1,118 @@
+---
+title: "useResizeObserver: ResizeObserver as a reactive utility"
+description: "useResizeObserver wraps the browser ResizeObserver API and ties it to the Svelte component lifecycle, firing a callback whenever observed elements change size."
+---
+
+`useResizeObserver` wraps the browser's `ResizeObserver` API and integrates it with the Svelte component lifecycle. Pass a target element (or array of elements) and a callback — the callback receives `ResizeObserverEntry` data whenever the element's dimensions change. The observer is cleaned up automatically on component destroy, and a `stop()` function is returned for earlier teardown.
+
+## Usage
+
+```svelte
+<script lang="ts">
+  import { useResizeObserver } from "runed";
+
+  let el = $state<HTMLElement | null>(null);
+  let text = $state("");
+
+  useResizeObserver(
+    () => el,
+    (entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+
+      const { width, height } = entry.contentRect;
+      text = `width: ${width};\nheight: ${height};`;
+    }
+  );
+</script>
+
+<textarea bind:this={el} readonly value={text}></textarea>
+```
+
+## Stopping the observer
+
+Call `stop()` on the returned object to disconnect the observer before the component is destroyed.
+
+```ts
+const { stop } = useResizeObserver(/* ... */);
+
+// Disconnect when no longer needed
+stop();
+```
+
+## Box model option
+
+By default, the observer uses `"content-box"`. Pass `box: "border-box"` or `box: "device-pixel-content-box"` for a different measurement.
+
+```svelte
+<script lang="ts">
+  import { useResizeObserver } from "runed";
+
+  let el = $state<HTMLElement | null>(null);
+
+  useResizeObserver(
+    () => el,
+    (entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const borderBox = entry.borderBoxSize?.[0];
+      console.log("border-box width:", borderBox?.inlineSize);
+    },
+    { box: "border-box" }
+  );
+</script>
+
+<div bind:this={el}>Resizable content</div>
+```
+
+<Note>
+  `useResizeObserver` supports observing multiple elements simultaneously. Pass an array of elements or a getter returning an array.
+</Note>
+
+## Type definition
+
+```ts
+interface ResizeObserverSize {
+  readonly inlineSize: number;
+  readonly blockSize: number;
+}
+
+interface ResizeObserverEntry {
+  readonly target: Element;
+  readonly contentRect: DOMRectReadOnly;
+  readonly borderBoxSize?: ReadonlyArray<ResizeObserverSize>;
+  readonly contentBoxSize?: ReadonlyArray<ResizeObserverSize>;
+  readonly devicePixelContentBoxSize?: ReadonlyArray<ResizeObserverSize>;
+}
+
+interface UseResizeObserverOptions {
+  /**
+   * Box model to observe.
+   * @default "content-box"
+   */
+  box?: "content-box" | "border-box" | "device-pixel-content-box";
+  /** Custom window object. Defaults to the global window. */
+  window?: Window & typeof globalThis;
+}
+
+type UseResizeObserverReturn = {
+  /** Permanently disconnects the observer. */
+  stop: () => void;
+};
+
+function useResizeObserver(
+  target: MaybeGetter<HTMLElement | HTMLElement[] | null | undefined>,
+  callback: (entries: ReadonlyArray<ResizeObserverEntry>, observer: ResizeObserver) => void,
+  options?: UseResizeObserverOptions
+): UseResizeObserverReturn;
+```
+
+## Options
+
+<ParamField path="box" type='"content-box" | "border-box" | "device-pixel-content-box"' optional>
+  Specifies which box model the observer reports sizes for. Defaults to `"content-box"`.
+</ParamField>
+
+<ParamField path="window" type="Window" optional>
+  A custom `window` object to use, useful for iframes or testing environments.
+</ParamField>

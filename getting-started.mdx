@@ -1,0 +1,122 @@
+---
+title: "Get started with Runed"
+description: "Install Runed and use your first reactive utility in a Svelte 5 application. Covers installation, peer dependencies, and your first import."
+---
+
+Runed requires Svelte 5 and works in any Svelte or SvelteKit project. The steps below take you from a fresh install to a working reactive utility.
+
+<Steps>
+  <Step title="Install Runed">
+    Add Runed to your project using your preferred package manager.
+
+    <CodeGroup>
+
+    ```bash npm
+    npm install runed
+    ```
+
+    ```bash pnpm
+    pnpm add runed
+    ```
+
+    ```bash yarn
+    yarn add runed
+    ```
+
+    ```bash bun
+    bun add runed
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Check peer dependencies">
+    Runed has one required peer dependency and two optional ones.
+
+    | Package | Version | Required |
+    |---------|---------|----------|
+    | `svelte` | `^5.7.0` | Yes |
+    | `@sveltejs/kit` | `^2.21.0` | No — only for `runed/kit` utilities |
+    | `zod` | `^4.1.0` | No — optional; any Standard Schema validator works |
+
+    <Note>
+      `useSearchParams` from `runed/kit` requires `@sveltejs/kit`. For schema validation, any [Standard Schema](https://standardschema.dev/) compatible library works (Zod, Valibot, Arktype), or use the built-in `createSearchParamsSchema` with no extra dependencies.
+    </Note>
+  </Step>
+
+  <Step title="Import and use a utility">
+    Import any utility directly from `runed` in a `.svelte` component or a `.svelte.ts` / `.svelte.js` module.
+
+    **In a `.svelte` component:**
+
+    ```svelte component.svelte
+    <script lang="ts">
+    	import { activeElement } from "runed";
+
+    	let inputElement = $state<HTMLInputElement | undefined>();
+    </script>
+
+    <input bind:this={inputElement} />
+
+    {#if activeElement.current === inputElement}
+    	The input element is active!
+    {/if}
+    ```
+
+    **In a `.svelte.ts` module:**
+
+    ```ts some-module.svelte.ts
+    import { activeElement } from "runed";
+
+    function logActiveElement() {
+    	$effect(() => {
+    		console.log("Active element is ", activeElement.current);
+    	});
+    }
+
+    logActiveElement();
+    ```
+
+    <Tip>
+      Runed utilities work identically in components and modules because they are built on Svelte Runes. You can extract logic into a `.svelte.ts` file and reuse it across multiple components.
+    </Tip>
+  </Step>
+</Steps>
+
+## Import paths
+
+Runed exposes two entry points.
+
+| Import | Contents |
+|--------|----------|
+| `runed` | All general-purpose utilities — state, reactivity, elements, sensors, and timing helpers. |
+| `runed/kit` | SvelteKit-specific utilities such as `useSearchParams`. Requires `@sveltejs/kit`. |
+
+```ts
+// General utilities
+import { activeElement, PersistedState, watch } from "runed";
+
+// SvelteKit-specific utilities
+import { useSearchParams } from "runed/kit";
+```
+
+<Warning>
+  Importing from `runed/kit` in a project that does not have `@sveltejs/kit` installed will throw a runtime error. Only use this entry point in SvelteKit applications.
+</Warning>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="What is Runed?" icon="book" href="/introduction">
+    Understand the utility categories and why Runed fits your project.
+  </Card>
+  <Card title="PersistedState" icon="floppy-disk" href="/utilities/persisted-state">
+    Reactive state that persists to localStorage or sessionStorage with cross-tab sync.
+  </Card>
+  <Card title="watch" icon="eye" href="/utilities/watch">
+    Run a callback whenever specific reactive values change.
+  </Card>
+  <Card title="resource" icon="cloud-arrow-down" href="/utilities/resource">
+    Reactive async data fetching with loading states and error handling.
+  </Card>
+</CardGroup>

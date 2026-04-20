@@ -1,0 +1,142 @@
+---
+title: "StateHistory: Undo and redo for reactive Svelte state"
+description: "StateHistory tracks a history of reactive state values in Svelte 5, enabling undo, redo, and time-travel with configurable capacity."
+---
+
+`StateHistory` tracks every change made to a reactive value and exposes undo, redo, and clear operations. It is useful whenever you want users to step backward and forward through state — text editors, drawing tools, form wizards, and similar interfaces benefit from this pattern.
+
+## Usage
+
+Pass a getter and a setter for the value you want to track. `StateHistory` watches the getter and logs each new value along with a timestamp.
+
+```ts
+import { StateHistory } from "runed";
+
+let count = $state(0);
+const history = new StateHistory(() => count, (c) => (count = c));
+
+history.log[0]; // { snapshot: 0, timestamp: 1713600000000 }
+```
+
+Use the returned instance in a component to wire up undo/redo controls:
+
+```svelte
+<script lang="ts">
+  import { StateHistory } from "runed";
+
+  let count = $state(0);
+  const history = new StateHistory(() => count, (c) => (count = c));
+</script>
+
+<p>{count}</p>
+
+<button onclick={() => count++}>Increment</button>
+<button onclick={() => count--}>Decrement</button>
+
+<button disabled={!history.canUndo} onclick={history.undo}>Undo</button>
+<button disabled={!history.canRedo} onclick={history.redo}>Redo</button>
+<button onclick={history.clear}>Clear history</button>
+```
+
+### Limiting capacity
+
+Pass a `capacity` option to cap the number of log entries kept in memory. Older entries are dropped as new ones are added.
+
+```ts
+const history = new StateHistory(
+  () => count,
+  (c) => (count = c),
+  { capacity: 50 }
+);
+```
+
+## Methods
+
+### `undo()`
+
+Reverts the state to the previous value. The current value is pushed onto the redo stack.
+
+```ts
+let count = $state(0);
+const history = new StateHistory(() => count, (c) => (count = c));
+
+count = 1;
+count = 2;
+
+history.undo(); // count is now 1
+history.undo(); // count is now 0
+```
+
+### `redo()`
+
+Restores the most recently undone value. The value is moved from the redo stack back into the log.
+
+```ts
+history.undo(); // count is now 1
+history.redo(); // count is now 2
+```
+
+### `clear()`
+
+Empties both the history log and the redo stack. After calling `clear()`, both `canUndo` and `canRedo` are `false`.
+
+```ts
+history.clear();
+console.log(history.log);    // []
+console.log(history.canUndo); // false
+console.log(history.canRedo); // false
+```
+
+## Properties
+
+<ParamField path="log" type="LogEvent<T>[]">
+  Reactive array of recorded state snapshots. Each entry contains a `snapshot` of the value and a `timestamp` (Unix milliseconds).
+</ParamField>
+
+<ParamField path="canUndo" type="boolean">
+  Derived boolean — `true` when there is more than one entry in `log` (i.e., there is a previous state to revert to).
+</ParamField>
+
+<ParamField path="canRedo" type="boolean">
+  Derived boolean — `true` when the redo stack is not empty.
+</ParamField>
+
+## Type definitions
+
+```ts
+type LogEvent<T> = {
+  snapshot: T;
+  timestamp: number;
+};
+
+type StateHistoryOptions = {
+  /** Maximum number of history entries to retain. Older entries are dropped. */
+  capacity?: number | (() => number);
+};
+
+class StateHistory<T> {
+  constructor(
+    value: T | (() => T),
+    set: (value: T) => void,
+    options?: StateHistoryOptions
+  );
+
+  /** Reactive array of recorded state changes. */
+  log: LogEvent<T>[];
+
+  /** `true` when undo is possible. */
+  readonly canUndo: boolean;
+
+  /** `true` when redo is possible. */
+  readonly canRedo: boolean;
+
+  /** Revert to the previous state. */
+  undo(): void;
+
+  /** Restore the most recently undone state. */
+  redo(): void;
+
+  /** Clear all history and the redo stack. */
+  clear(): void;
+}
+```

@@ -1,0 +1,143 @@
+---
+title: "useEventListener: Type-safe event listener for Svelte 5"
+description: "useEventListener attaches DOM event listeners with automatic cleanup when the component is destroyed, with full TypeScript event type inference."
+---
+
+`useEventListener` attaches an event listener to a DOM target and automatically removes it when the enclosing Svelte component or effect is destroyed. The target is specified as a getter function, which means it supports lazy or reactive element references. TypeScript overloads provide full event map inference for `Window`, `Document`, `HTMLElement`, and `MediaQueryList` targets, so your handler receives a correctly typed event object.
+
+## Usage
+
+### Tracking clicks on the document
+
+You can use `useEventListener` inside a plain TypeScript class that lives outside any component file, making it easy to encapsulate stateful DOM behaviour.
+
+<CodeGroup>
+
+```ts ClickLogger.ts
+import { useEventListener } from "runed";
+
+export class ClickLogger {
+  #clicks = $state(0);
+
+  constructor() {
+    useEventListener(
+      () => document.body,
+      "click",
+      () => this.#clicks++
+    );
+  }
+
+  get clicks() {
+    return this.#clicks;
+  }
+}
+```
+
+```svelte App.svelte
+<script lang="ts">
+  import { ClickLogger } from "./ClickLogger.ts";
+
+  const logger = new ClickLogger();
+</script>
+
+<p>
+  You've clicked the document {logger.clicks}
+  {logger.clicks === 1 ? "time" : "times"}
+</p>
+```
+
+</CodeGroup>
+
+### Listening on the window
+
+```svelte
+<script lang="ts">
+  import { useEventListener } from "runed";
+
+  useEventListener(
+    () => window,
+    "resize",
+    (event) => {
+      console.log("Window resized", window.innerWidth, window.innerHeight);
+    }
+  );
+</script>
+```
+
+### Listening for multiple events
+
+Pass an array of event names to register the same handler for several events at once.
+
+```ts
+import { useEventListener } from "runed";
+
+useEventListener(
+  () => document,
+  ["mousedown", "touchstart"],
+  (event) => {
+    console.log("Interaction started", event.type);
+  }
+);
+```
+
+<Note>
+`useEventListener` must be called inside a Svelte component or an `$effect` root. It uses Svelte's `$effect` internally, so the listener is torn down automatically when the effect is destroyed. Calling it at the module level without an effect context will throw.
+</Note>
+
+<Tip>
+Use a getter function for the target (`() => element`) rather than passing the element directly. This enables lazy resolution — the element can be `null` or `undefined` on first render and the listener will attach once the getter returns a valid target.
+</Tip>
+
+## Type definitions
+
+`useEventListener` is overloaded to provide precise event types for common target types.
+
+```ts
+type EventHandler<TEvent extends Event, TTarget extends EventTarget> = (
+  this: TTarget,
+  event: TEvent & { currentTarget: TTarget }
+) => unknown;
+
+// Window events
+function useEventListener<TEvent extends keyof WindowEventMap>(
+  target: MaybeGetter<Window | null | undefined>,
+  event: MaybeGetter<TEvent | TEvent[]>,
+  handler: EventHandler<WindowEventMap[TEvent], Window>,
+  options?: AddEventListenerOptions
+): void;
+
+// Document events
+function useEventListener<TEvent extends keyof DocumentEventMap>(
+  target: MaybeGetter<Document | null | undefined>,
+  event: MaybeGetter<TEvent | TEvent[]>,
+  handler: EventHandler<DocumentEventMap[TEvent], Document>,
+  options?: AddEventListenerOptions
+): void;
+
+// HTMLElement events
+function useEventListener<
+  TElement extends HTMLElement,
+  TEvent extends keyof HTMLElementEventMap,
+>(
+  target: MaybeGetter<TElement | null | undefined>,
+  event: MaybeGetter<TEvent | TEvent[]>,
+  handler: EventHandler<HTMLElementEventMap[TEvent], TElement>,
+  options?: AddEventListenerOptions
+): void;
+
+// MediaQueryList events
+function useEventListener<TEvent extends keyof MediaQueryListEventMap>(
+  target: MaybeGetter<MediaQueryList | null | undefined>,
+  event: MaybeGetter<TEvent | TEvent[]>,
+  handler: EventHandler<MediaQueryListEventMap[TEvent], MediaQueryList>,
+  options?: AddEventListenerOptions
+): void;
+
+// Generic fallback
+function useEventListener(
+  target: MaybeGetter<EventTarget | null | undefined>,
+  event: MaybeGetter<string | string[]>,
+  handler: EventListener,
+  options?: AddEventListenerOptions
+): void;
+```

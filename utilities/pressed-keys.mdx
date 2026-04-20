@@ -1,0 +1,93 @@
+---
+title: "PressedKeys: Track keyboard state reactively in Svelte"
+description: "PressedKeys reactively tracks which keyboard keys are currently pressed, letting you check key state anywhere in your Svelte 5 application."
+---
+
+`PressedKeys` is a class that listens to `keydown` and `keyup` events on the window and maintains a reactive set of currently pressed keys. You can check for a single key, a combination of keys, or register a callback that fires whenever a specific combination is active. The state resets automatically when the window loses focus or the tab becomes hidden, preventing keys from getting stuck in the pressed state.
+
+## Usage
+
+### Checking key state
+
+Use `has` with one or more key names to reactively test whether those keys are all currently pressed. Key names are matched case-insensitively.
+
+```ts
+import { PressedKeys } from "runed";
+
+const keys = new PressedKeys();
+
+const isArrowDownPressed = $derived(keys.has("ArrowDown"));
+const isCtrlAPressed = $derived(keys.has("Control", "a"));
+```
+
+### Reading all pressed keys
+
+Access `keys.all` to get the full array of currently pressed key names.
+
+```ts
+import { PressedKeys } from "runed";
+
+const keys = new PressedKeys();
+
+console.log(keys.all); // e.g. ["control", "shift"]
+```
+
+### Registering a key combination callback
+
+Use `onKeys` to run a callback whenever a specific key or combination is active.
+
+```ts
+import { PressedKeys } from "runed";
+
+const keys = new PressedKeys();
+
+keys.onKeys(["meta", "k"], () => {
+  console.log("open command palette");
+});
+```
+
+### Using in a Svelte component
+
+```svelte
+<script lang="ts">
+  import { PressedKeys } from "runed";
+
+  const keys = new PressedKeys();
+
+  const isShiftPressed = $derived(keys.has("Shift"));
+</script>
+
+<p>Shift is {isShiftPressed ? "held" : "not held"}.</p>
+<p>All pressed keys: {keys.all.join(", ")}</p>
+```
+
+<Note>
+Modifier key combinations (Meta, Control, Alt, Shift) are handled specially. When a modifier key is released, all non-modifier keys are cleared to prevent keys from appearing stuck — a common issue when the OS intercepts certain shortcuts.
+</Note>
+
+## Options
+
+<ParamField path="window" type="Window">
+  The window object to attach keyboard listeners to. Defaults to the global `window`. Useful for testing or iframe contexts.
+</ParamField>
+
+## Type definitions
+
+```ts
+export type PressedKeysOptions = {
+  window?: Window;
+};
+
+class PressedKeys {
+  constructor(options?: PressedKeysOptions);
+
+  /** Returns true if all specified keys are currently pressed. */
+  has(...keys: string[]): boolean;
+
+  /** Array of all currently pressed key names (lowercased). */
+  get all(): string[];
+
+  /** Runs callback whenever the specified key combination is active. */
+  onKeys(keys: string | string[], callback: () => void): void;
+}
+```

@@ -1,0 +1,125 @@
+---
+title: "Context: Type-safe Svelte context API wrapper"
+description: "Context wraps Svelte's getContext and setContext with a type-safe class API for sharing state across component trees without prop drilling."
+---
+
+`Context` wraps Svelte's built-in `getContext` and `setContext` with a typed class API. It lets you define a context once — typically in a shared module — and then set and retrieve it from any component in the tree with full TypeScript inference and helpful error messages. This is useful for sharing themes, authentication state, localization preferences, or any value that many components need without threading props through every level.
+
+## Usage
+
+<Steps>
+  <Step title="Create a context">
+
+    Define a `Context` instance and export it from a shared module. The string passed to the constructor is used only for debugging and error messages — it does not need to be globally unique.
+
+    ```ts context.ts
+    import { Context } from "runed";
+
+    export const myTheme = new Context<"light" | "dark">("theme");
+    ```
+
+    This step only defines the container. No value is set yet.
+
+  </Step>
+
+  <Step title="Set the context value">
+
+    Call `.set()` in a parent component during initialization. Context must be set at the top level of the component script — not inside event handlers, `onMount`, or other callbacks.
+
+    ```svelte +layout.svelte
+    <script lang="ts">
+      import { myTheme } from "./context";
+
+      let { data, children } = $props();
+
+      myTheme.set(data.theme);
+    </script>
+
+    {@render children?.()}
+    ```
+
+    <Warning>
+      Context must be set during component initialization, the same restriction that applies to Svelte lifecycle functions like `onMount`. Setting context inside an event handler or async callback will throw.
+    </Warning>
+
+  </Step>
+
+  <Step title="Read the context value">
+
+    Any child component can retrieve the value with `.get()`. If the context might not have been set, use `.getOr()` to provide a fallback instead of throwing.
+
+    ```svelte +page.svelte
+    <script lang="ts">
+      import { myTheme } from "./context";
+
+      const theme = myTheme.get();
+      // or with a fallback:
+      const themeWithFallback = myTheme.getOr("light");
+    </script>
+    ```
+
+  </Step>
+</Steps>
+
+## Methods
+
+<ParamField path="set" type="(context: TContext) => TContext">
+  Associates the given value with the current component and returns it. Must be called during component initialization.
+</ParamField>
+
+<ParamField path="get" type="() => TContext">
+  Retrieves the context value from the closest parent component that called `.set()`. Throws an error if no parent has set this context.
+</ParamField>
+
+<ParamField path="getOr" type="(fallback: TFallback) => TContext | TFallback">
+  Like `.get()`, but returns the fallback value instead of throwing when the context has not been set.
+</ParamField>
+
+<ParamField path="exists" type="() => boolean">
+  Returns `true` if a parent component has set this context. Useful for optional contexts where you want to branch behavior rather than use a fallback value.
+</ParamField>
+
+<ParamField path="key" type="symbol">
+  The unique `symbol` used internally as the context key. You generally do not need this — prefer the methods above.
+</ParamField>
+
+## Type definitions
+
+```ts
+class Context<TContext> {
+  /**
+   * @param name Identifier string used for debugging and error messages.
+   */
+  constructor(name: string);
+
+  /**
+   * The symbol used as the context key. Not recommended to use directly.
+   */
+  get key(): symbol;
+
+  /**
+   * Returns `true` if a parent component has set this context.
+   * Must be called during component initialization.
+   */
+  exists(): boolean;
+
+  /**
+   * Retrieves the context value from the closest parent component.
+   * Must be called during component initialization.
+   * @throws If the context has not been set.
+   */
+  get(): TContext;
+
+  /**
+   * Retrieves the context value, or `fallback` if not set.
+   * Must be called during component initialization.
+   */
+  getOr<TFallback>(fallback: TFallback): TContext | TFallback;
+
+  /**
+   * Sets the context value for this component and its descendants.
+   * Must be called during component initialization.
+   */
+  set(context: TContext): TContext;
+}
+```

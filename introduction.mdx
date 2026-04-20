@@ -1,0 +1,63 @@
+---
+title: "What is Runed? Svelte 5 rune-powered utilities"
+description: "Runed is a collection of reactive utilities for Svelte 5 built on Runes. Learn what it provides and how it fits into your application."
+---
+
+Runed is a TypeScript-first utility library for Svelte 5 that turns the Runes reactivity model into production-ready primitives. Instead of re-implementing common patterns — persisted state, element tracking, async data, keyboard sensors — in every project, you import a focused utility and compose it into your application.
+
+## What problem does Runed solve?
+
+Svelte 5 introduced Runes as a new primitive for fine-grained reactivity that works both inside `.svelte` components and in plain `.svelte.ts` / `.svelte.js` modules. Runes are powerful, but building reliable utilities on top of them — handling SSR safety, cleanup, edge-cases in the browser — takes meaningful effort.
+
+Runed provides that layer for you. Each utility is a thin, composable abstraction over a single concern, built with the same reactive model Svelte 5 already gives you. You keep full control of your state; Runed just handles the boilerplate.
+
+## Utility categories
+
+Runed organizes its utilities into five focused groups.
+
+<CardGroup cols={2}>
+  <Card title="State" icon="database" href="/utilities/persisted-state">
+    Manage reactive state that persists, travels through history, or runs through a finite state machine. Includes `PersistedState`, `StateHistory`, `FiniteStateMachine`, `previous`, `Debounced`, and `Throttled`.
+  </Card>
+  <Card title="Reactivity" icon="bolt" href="/utilities/watch">
+    Compose and respond to reactive values. Includes `watch` for change callbacks, `resource` for async data fetching, and `extract` for pulling reactive values out of objects.
+  </Card>
+  <Card title="Elements" icon="window" href="/utilities/active-element">
+    Observe DOM elements reactively. Track active element, element dimensions, scroll position, focus, viewport visibility, and respond to intersection, mutation, and resize events.
+  </Card>
+  <Card title="Sensors & Events" icon="satellite-dish" href="/utilities/pressed-keys">
+    React to user input and browser state. Includes `pressedKeys`, `useGeolocation`, `isIdle`, `isDocumentVisible`, `onClickOutside`, and `useEventListener`.
+  </Card>
+  <Card title="Utilities" icon="wrench" href="/utilities/use-debounce">
+    General-purpose helpers for timing and lifecycle: `useDebounce`, `useThrottle`, `useInterval`, `animationFrames`, `boolAttr`, `onCleanup`, and `isMounted`.
+  </Card>
+  <Card title="SvelteKit" icon="link" href="/utilities/use-search-params">
+    SvelteKit-specific utilities, currently `useSearchParams` for schema-validated, type-safe URL search param state. Requires `@sveltejs/kit` as a peer dependency.
+  </Card>
+</CardGroup>
+
+## Why use Runed instead of writing your own?
+
+Writing a `PersistedState` class that handles cross-tab sync, SSR environments, and custom serializers is straightforward until it isn't. Runed's utilities are tested across real Svelte 5 applications and handle the edge cases you'd otherwise discover in production:
+
+- **SSR safety** — every utility guards against browser-only APIs during server-side rendering.
+- **Automatic cleanup** — effects and event listeners are torn down when the owning component or module is destroyed.
+- **Full TypeScript coverage** — types are inferred wherever possible; no manual type casting required.
+- **Works outside components** — because Runed is built on Runes, you can use any utility in a `.svelte.ts` module, not just inside a component.
+
+## Where to go next
+
+<CardGroup cols={2}>
+  <Card title="Get started" icon="rocket" href="/getting-started">
+    Install Runed and use your first utility in under five minutes.
+  </Card>
+  <Card title="PersistedState" icon="floppy-disk" href="/utilities/persisted-state">
+    Reactive state that persists to localStorage or sessionStorage with cross-tab sync.
+  </Card>
+  <Card title="resource" icon="cloud-arrow-down" href="/utilities/resource">
+    Reactive async data fetching with loading states, error handling, and cancellation.
+  </Card>
+  <Card title="useSearchParams" icon="link" href="/utilities/use-search-params">
+    Schema-validated, type-safe URL search params for SvelteKit applications.
+  </Card>
+</CardGroup>

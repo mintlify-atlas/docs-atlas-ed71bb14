@@ -1,0 +1,147 @@
+---
+title: "ScrollState: Reactive scroll position tracking in Svelte"
+description: "ScrollState tracks scroll position, direction, edge arrival, and progress for any scrollable element or the window, with programmatic scroll support."
+---
+
+`ScrollState` is a reactive utility for tracking everything about a scroll container: current position, scroll direction, edge arrival, and scroll progress. It also lets you scroll programmatically via `scrollTo`, `scrollToTop`, and `scrollToBottom`. It works with any `HTMLElement`, the `window`, or the `document`, and correctly handles RTL layouts, flex-reverse containers, and mobile browsers.
+
+## Usage
+
+```svelte
+<script lang="ts">
+  import { ScrollState } from "runed";
+
+  let el = $state<HTMLElement>();
+
+  const scroll = new ScrollState({
+    element: () => el
+  });
+</script>
+
+<div bind:this={el} style="overflow: auto; height: 200px;">
+  <!-- scrollable content here -->
+</div>
+
+<p>Scroll X: {scroll.x}, Scroll Y: {scroll.y}</p>
+<p>Scrolling: {scroll.isScrolling}</p>
+<p>Arrived top: {scroll.arrived.top}, bottom: {scroll.arrived.bottom}</p>
+```
+
+## Reactive properties
+
+Once constructed, `ScrollState` exposes the following reactive values:
+
+| Property | Type | Description |
+|---|---|---|
+| `x` | `number` | Current horizontal scroll position. Writable — set to scroll. |
+| `y` | `number` | Current vertical scroll position. Writable — set to scroll. |
+| `isScrolling` | `boolean` | `true` while the user is actively scrolling. |
+| `directions` | `{ left, right, top, bottom }` | Active scroll directions during the current scroll event. |
+| `arrived` | `{ left, right, top, bottom }` | Whether the scroll position has reached each edge. |
+| `progress` | `{ x, y }` | Scroll progress as a percentage (0–100) on each axis. |
+
+## Programmatic scrolling
+
+You can scroll programmatically by assigning to `x`/`y` or using the helper methods.
+
+```svelte
+<script lang="ts">
+  import { ScrollState } from "runed";
+
+  let el = $state<HTMLElement>();
+  const scroll = new ScrollState({ element: () => el });
+</script>
+
+<div bind:this={el} style="overflow: auto; height: 200px;">
+  <!-- content -->
+</div>
+
+<button onclick={() => scroll.scrollToTop()}>Back to top</button>
+<button onclick={() => scroll.scrollToBottom()}>Jump to bottom</button>
+<button onclick={() => scroll.scrollTo(0, 100)}>Scroll to 100px</button>
+```
+
+## Scroll event callbacks
+
+Use `onScroll` and `onStop` to react to scroll events without adding your own listeners.
+
+```svelte
+<script lang="ts">
+  import { ScrollState } from "runed";
+
+  let el = $state<HTMLElement>();
+
+  const scroll = new ScrollState({
+    element: () => el,
+    onScroll: (e) => console.log("scrolling", e),
+    onStop: (e) => console.log("scroll stopped", e),
+    idle: 300
+  });
+</script>
+```
+
+<Note>
+  `x` and `y` are writable reactive properties. Assigning a value to `scroll.x` or `scroll.y` programmatically scrolls the element — no need to call `scrollTo` manually.
+</Note>
+
+## Type definition
+
+```ts
+interface ScrollStateOptions {
+  /** The scroll container: HTMLElement, Window, Document, or a getter returning one. */
+  element: MaybeGetter<HTMLElement | Window | Document | null | undefined>;
+  /** Debounce timeout in ms after scrolling ends. Default: 200. */
+  idle?: MaybeGetter<number | undefined>;
+  /** Pixel thresholds for "arrived" edge detection. */
+  offset?: MaybeGetter<{ top?: number; bottom?: number; left?: number; right?: number } | undefined>;
+  /** Called during scroll events. */
+  onScroll?: (e: Event) => void;
+  /** Called after scrolling ends (after debounce). */
+  onStop?: (e: Event) => void;
+  /** Scroll event listener options. Default: { passive: true, capture: false }. */
+  eventListenerOptions?: AddEventListenerOptions;
+  /** Scroll behavior for programmatic scrolling. Default: "auto". */
+  behavior?: MaybeGetter<ScrollBehavior | undefined>;
+  /** Optional error handler. Default: console.error. */
+  onError?: (error: unknown) => void;
+}
+```
+
+## Options
+
+<ParamField path="element" type="MaybeGetter<HTMLElement | Window | Document | null>" required>
+  The scroll container. Can be an `HTMLElement`, `Window`, `Document`, or a getter returning one.
+</ParamField>
+
+<ParamField path="idle" type="number" optional>
+  Debounce timeout in milliseconds before `onStop` is called after scrolling ends. Defaults to `200`.
+</ParamField>
+
+<ParamField path="offset" type="object" optional>
+  Pixel thresholds for each edge before `arrived` is considered `true`. All default to `0`.
+
+  - `top` — pixels from the top edge
+  - `bottom` — pixels from the bottom edge
+  - `left` — pixels from the left edge
+  - `right` — pixels from the right edge
+</ParamField>
+
+<ParamField path="onScroll" type="(e: Event) => void" optional>
+  Callback fired on every scroll event.
+</ParamField>
+
+<ParamField path="onStop" type="(e: Event) => void" optional>
+  Callback fired after scrolling stops and the idle debounce elapses.
+</ParamField>
+
+<ParamField path="behavior" type="ScrollBehavior" optional>
+  Scroll behavior used by `scrollTo`, `scrollToTop`, and `scrollToBottom`. Accepts `"auto"` or `"smooth"`. Defaults to `"auto"`.
+</ParamField>
+
+<ParamField path="eventListenerOptions" type="AddEventListenerOptions" optional>
+  Options passed to the underlying scroll event listener. Defaults to `{ passive: true, capture: false }`.
+</ParamField>
+
+<ParamField path="onError" type="(error: unknown) => void" optional>
+  Error handler for internal errors. Defaults to `console.error`.
+</ParamField>

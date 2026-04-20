@@ -1,0 +1,243 @@
+---
+title: "FiniteStateMachine: Typed state transitions in Svelte"
+description: "FiniteStateMachine provides strongly-typed state machines with actions, lifecycle hooks, wildcard handlers, and built-in debouncing."
+---
+
+`FiniteStateMachine` (FSM) centralizes every possible state your UI can be in and the events that move it between those states. Rather than scattering boolean flags and conditionals across components, you declare the complete transition map up front and let the machine enforce which moves are valid. It is well-suited to things like media players, multi-step forms, async fetch states, and any interaction pattern with more than two or three distinct modes.
+
+## Usage
+
+Instantiate `FiniteStateMachine` with an initial state and a transition map. Each key in the map is a state name; each value describes which events are valid in that state and where they lead.
+
+```ts
+import { FiniteStateMachine } from "runed";
+
+type MyStates = "on" | "off";
+type MyEvents = "toggle";
+
+const f = new FiniteStateMachine<MyStates, MyEvents>("off", {
+  off: {
+    toggle: "on",
+  },
+  on: {
+    toggle: "off",
+  },
+});
+
+f.send("toggle"); // f.current === "on"
+f.send("toggle"); // f.current === "off"
+```
+
+### A more complete example
+
+```ts
+import { FiniteStateMachine } from "runed";
+
+type MyStates = "disabled" | "idle" | "running";
+type MyEvents = "toggleEnabled" | "start" | "stop";
+
+const f = new FiniteStateMachine<MyStates, MyEvents>("disabled", {
+  disabled: {
+    toggleEnabled: "idle",
+  },
+  idle: {
+    toggleEnabled: "disabled",
+    start: "running",
+  },
+  running: {
+    _enter: () => {
+      f.debounce(2000, "stop");
+    },
+    stop: "idle",
+    toggleEnabled: "disabled",
+  },
+});
+```
+
+## Actions
+
+Instead of a target state string, an event handler can be a function — called an _action_ — that returns the next state. Actions receive any arguments passed to `f.send()` and can return `undefined` to leave the state unchanged.
+
+```ts
+type MyStates = "on" | "off" | "cooldown";
+type MyEvents = "toggle";
+
+const f = new FiniteStateMachine<MyStates, MyEvents>("off", {
+  off: {
+    toggle: () => {
+      if (isTuesday) {
+        return "on"; // transition only on Tuesdays
+      }
+      // return nothing — state stays "off"
+    },
+  },
+  on: {
+    toggle: (heldMillis: number) => {
+      // only turn off if held for 3 seconds
+      if (heldMillis > 3000) {
+        return "off";
+      }
+    },
+  },
+});
+```
+
+## Lifecycle hooks
+
+Each state can define `_enter` and `_exit` handlers that run whenever the state is entered or exited. Both receive a metadata object describing the transition.
+
+```ts
+const f = new FiniteStateMachine<MyStates, MyEvents>("off", {
+  off: {
+    toggle: "on",
+    _enter: (meta) => {
+      console.log("switch is off", meta);
+    },
+    _exit: (meta) => {
+      console.log("switch is no longer off", meta);
+    },
+  },
+  on: {
+    toggle: "off",
+    _enter: (meta) => {
+      console.log("switch is on", meta);
+    },
+    _exit: (meta) => {
+      console.log("switch is no longer on", meta);
+    },
+  },
+});
+```
+
+The metadata object passed to `_enter` and `_exit` has the following shape:
+
+<ParamField path="meta.from" type="StatesT | null">
+  The state being exited. `null` when `_enter` is called for the initial state on construction.
+</ParamField>
+
+<ParamField path="meta.to" type="StatesT">
+  The state being entered.
+</ParamField>
+
+<ParamField path="meta.event" type="EventsT | null">
+  The event that triggered the transition. `null` for the initial `_enter` call.
+</ParamField>
+
+<ParamField path="meta.args" type="unknown">
+  Any additional arguments passed to `f.send()`.
+</ParamField>
+
+## Wildcard handlers
+
+The special `"*"` state is a fallback. When `f.send()` is called with an event that has no handler in the current state, the machine looks for a matching handler on `"*"` before discarding the event.
+
+```ts
+type MyStates = "on" | "off";
+type MyEvents = "toggle" | "emergency";
+
+const f = new FiniteStateMachine<MyStates, MyEvents>("off", {
+  off: { toggle: "on" },
+  on:  { toggle: "off" },
+  "*": {
+    emergency: "off", // always goes to "off", regardless of current state
+  },
+});
+
+f.send("emergency"); // f.current === "off"
+```
+
+## Debouncing
+
+Use `f.debounce(wait, event)` to schedule an event after a delay. Calling `debounce` with the same event before the timer fires resets the countdown.
+
+```ts
+f.send("toggle");           // turn on immediately
+f.debounce(5000, "toggle"); // turn off in 5 seconds
+```
+
+```ts
+// cancel-and-restart pattern
+f.debounce(5000, "toggle");
+// ... < 5000 ms pass ...
+f.debounce(5000, "toggle"); // restarts the 5-second timer
+```
+
+You can also call `debounce` from inside actions or lifecycle hooks:
+
+<CodeGroup>
+
+```ts from an action
+const f = new FiniteStateMachine<MyStates, MyEvents>("off", {
+  off: {
+    toggle: () => {
+      f.debounce(5000, "toggle");
+      return "on";
+    },
+  },
+  on: { toggle: "off" },
+});
+```
+
+```ts from _enter
+const f = new FiniteStateMachine<MyStates, MyEvents>("off", {
+  off: { toggle: "on" },
+  on: {
+    toggle: "off",
+    _enter: () => {
+      f.debounce(5000, "toggle");
+    },
+  },
+});
+```
+
+</CodeGroup>
+
+## Type definitions
+
+```ts
+type FSMLifecycleFn<StatesT extends string, EventsT extends string> = (
+  meta: LifecycleFnMeta<StatesT, EventsT>
+) => void;
+
+type LifecycleFnMeta<StatesT extends string, EventsT extends string> = {
+  from: StatesT | null;
+  to: StatesT;
+  event: EventsT | null;
+  args: unknown;
+};
+
+type ActionFn<StatesT> = (...args: unknown[]) => StatesT | void;
+type Action<StatesT> = StatesT | ActionFn<StatesT>;
+
+type StateHandler<StatesT extends string, EventsT extends string> = {
+  [e in EventsT]?: Action<StatesT>;
+} & {
+  [k in "_enter" | "_exit"]?: FSMLifecycleFn<StatesT, EventsT>;
+};
+
+type Transition<StatesT extends string, EventsT extends string> = {
+  [s in StatesT]: StateHandler<StatesT, EventsT>;
+} & {
+  "*"?: StateHandler<StatesT, EventsT>;
+};
+
+class FiniteStateMachine<StatesT extends string, EventsT extends string> {
+  constructor(initial: StatesT, states: Transition<StatesT, EventsT>);
+
+  /** The current reactive state. */
+  get current(): StatesT;
+
+  /** The full transition map. */
+  readonly states: Transition<StatesT, EventsT>;
+
+  /** Trigger an event and return the resulting state. */
+  send(event: EventsT, ...args: unknown[]): StatesT;
+
+  /** Schedule an event after `wait` ms. Resets the timer if called again with the same event. */
+  debounce(wait: number, event: EventsT, ...args: unknown[]): Promise<StatesT>;
+}
+```
+
+<Note>
+  `FiniteStateMachine` is a loving rewrite of [kenkunz/svelte-fsm](https://github.com/kenkunz/svelte-fsm). For more advanced use cases, [XState](https://github.com/statelyai/xstate) offers additional features at the cost of a steeper learning curve.
+</Note>

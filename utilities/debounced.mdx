@@ -1,0 +1,103 @@
+---
+title: "Debounced: Delay reactive state updates in Svelte"
+description: "Debounced wraps useDebounce to return a reactive state that updates only after a specified delay, ideal for search inputs and form fields."
+---
+
+`Debounced` takes a reactive getter and returns a class whose `.current` value only updates after the source has been stable for a configurable number of milliseconds. Every new change restarts the timer. Use it to avoid firing expensive operations — API calls, regex matches, heavy computations — on every keystroke or rapid state mutation.
+
+## Usage
+
+Pass a getter and a wait duration in milliseconds. The returned instance's `.current` always holds the last settled value, not the live one.
+
+```svelte
+<script lang="ts">
+  import { Debounced } from "runed";
+
+  let search = $state("");
+  const debounced = new Debounced(() => search, 500);
+</script>
+
+<div>
+  <input bind:value={search} />
+  <p>You searched for: <b>{debounced.current}</b></p>
+</div>
+```
+
+The default wait is 250 ms if you omit the second argument.
+
+### Cancelling, flushing, and setting immediately
+
+You can cancel a pending update, flush it ahead of schedule, or set a value directly without waiting.
+
+```ts
+let count = $state(0);
+const debounced = new Debounced(() => count, 500);
+
+count = 1;
+debounced.cancel();
+// timer was cancelled — value never updated
+console.log(debounced.current); // 0
+
+count = 2;
+console.log(debounced.current); // still 0 (timer running)
+debounced.setImmediately(count);
+console.log(debounced.current); // 2 — also cancels the timer
+
+count = 3;
+console.log(debounced.current); // 2 (timer running)
+await debounced.updateImmediately();
+console.log(debounced.current); // 3
+```
+
+<Tip>
+  `setImmediately` is useful when you want to bypass the debounce for a specific value — for example, on form submission. It cancels any pending timer and sets `.current` synchronously.
+</Tip>
+
+## API reference
+
+<ParamField path="current" type="T">
+  The debounced value. Updates only after the source getter has been stable for `wait` ms.
+</ParamField>
+
+<ParamField path="pending" type="boolean">
+  `true` when a timer is running and `.current` has not yet been updated.
+</ParamField>
+
+<ParamField path="cancel" type="() => void">
+  Cancels the pending timer. `.current` remains at its last settled value.
+</ParamField>
+
+<ParamField path="setImmediately" type="(value: T) => void">
+  Sets `.current` to the given value right now and cancels any pending timer.
+</ParamField>
+
+<ParamField path="updateImmediately" type="() => Promise<void>">
+  Runs the scheduled update immediately without waiting for the timer to expire. Returns a promise that resolves when the update is complete.
+</ParamField>
+
+## Type definitions
+
+```ts
+class Debounced<T> {
+  /**
+   * @param getter  A function returning the reactive value to debounce.
+   * @param wait    Delay in milliseconds before updating `.current`. Defaults to 250.
+   */
+  constructor(getter: () => T, wait?: number | (() => number));
+
+  /** The debounced value. */
+  get current(): T;
+
+  /** Whether a timer is currently pending. */
+  get pending(): boolean;
+
+  /** Cancel the pending timer. */
+  cancel(): void;
+
+  /** Run the pending update immediately. */
+  updateImmediately(): Promise<void>;
+
+  /** Set `.current` immediately and cancel the pending timer. */
+  setImmediately(value: T): void;
+}
+```

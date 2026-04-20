@@ -1,0 +1,102 @@
+---
+title: "IsIdle: Detect user inactivity in Svelte applications"
+description: "IsIdle reactively tracks whether the user has been inactive for a configurable duration, resetting on any mouse, keyboard, or touch event."
+---
+
+`IsIdle` tracks user activity on the window and sets a reactive idle flag after a configurable period of inactivity. It listens for events such as mouse movement, keyboard input, touch, and scroll. When any of those events fire, the idle state resets and a debounced timer restarts. You can also record the timestamp of the last detected activity via `lastActive`.
+
+## Usage
+
+```svelte
+<script lang="ts">
+  import { IsIdle } from "runed";
+
+  const idle = new IsIdle({ timeout: 1000 });
+</script>
+
+<p>Idle: {idle.current}</p>
+<p>Last active: {new Date(idle.lastActive).toLocaleTimeString()}</p>
+```
+
+<Tip>
+Set `timeout` to a low value (e.g. `1000` ms) during development so you can observe the idle state change without waiting a full minute.
+</Tip>
+
+## Options
+
+<ParamField path="timeout" type="number" default="60000">
+  The number of milliseconds of inactivity before `current` is set to `true`. Defaults to 60 seconds. Accepts a reactive getter (`() => number`) so the timeout can change at runtime.
+</ParamField>
+
+<ParamField path="events" type="(keyof WindowEventMap)[]" default='["keypress","mousemove","touchmove","click","scroll"]'>
+  The window events that count as user activity and reset the idle timer. Accepts a reactive getter. Override this list to narrow or broaden what counts as interaction.
+</ParamField>
+
+<ParamField path="detectVisibilityChanges" type="boolean" default="false">
+  When `true`, the idle timer also resets when the document becomes visible again after being hidden (e.g. switching back to the tab).
+</ParamField>
+
+<ParamField path="initialState" type="boolean" default="false">
+  The value of `current` before any activity is detected. Set to `true` if you want the user to be considered idle on first load.
+</ParamField>
+
+<ParamField path="trackLastActive" type="boolean" default="true">
+  When `true`, `lastActive` updates to `Date.now()` each time activity is detected. Set to `false` to freeze `lastActive` at the time of construction.
+</ParamField>
+
+<ParamField path="window" type="Window">
+  The window object to attach event listeners to. Defaults to the global `window`.
+</ParamField>
+
+<ParamField path="document" type="Document">
+  The document object used when `detectVisibilityChanges` is enabled. Defaults to `window.document`.
+</ParamField>
+
+## Type definitions
+
+```ts
+type IsIdleOptions = {
+  /**
+   * The events that reset the idle timer.
+   * @default ["keypress", "mousemove", "touchmove", "click", "scroll"]
+   */
+  events?: MaybeGetter<(keyof WindowEventMap)[]>;
+
+  /**
+   * Milliseconds of inactivity before idle state becomes true.
+   * @default 60000
+   */
+  timeout?: MaybeGetter<number>;
+
+  /**
+   * Reset idle timer when document becomes visible.
+   * @default false
+   */
+  detectVisibilityChanges?: MaybeGetter<boolean>;
+
+  /**
+   * Initial value of the idle state.
+   * @default false
+   */
+  initialState?: boolean;
+
+  /**
+   * Whether to update lastActive on each activity event.
+   * @default true
+   */
+  trackLastActive?: boolean;
+
+  window?: Window;
+  document?: Document;
+};
+
+class IsIdle {
+  constructor(options?: IsIdleOptions);
+
+  /** True when the user has been inactive for longer than timeout. */
+  readonly current: boolean;
+
+  /** Unix timestamp (ms) of the most recent detected activity. */
+  readonly lastActive: number;
+}
+```

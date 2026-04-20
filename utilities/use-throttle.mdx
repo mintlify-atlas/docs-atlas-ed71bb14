@@ -1,0 +1,118 @@
+---
+title: "useThrottle: Throttle any function in Svelte 5"
+description: "useThrottle returns a throttled version of any function, ensuring it executes at most once per specified time interval regardless of call frequency."
+---
+
+`useThrottle` wraps any callback and limits how often it can run — at most once per interval, no matter how many times it is invoked. Unlike debounce, which waits for inactivity, throttle fires immediately on the first call and then suppresses further calls until the interval has passed. It is well suited for scroll handlers, resize listeners, real-time search updates, and any other high-frequency event where you want regular periodic updates rather than a single trailing execution.
+
+## Usage
+
+Pass the callback to throttle and an interval duration in milliseconds (or a reactive getter). The returned function has the same signature as the original.
+
+```svelte
+<script lang="ts">
+	import { useThrottle } from "runed";
+
+	let search = $state("");
+	let throttledSearch = $state("");
+	let durationMs = $state(1000);
+
+	const throttledUpdate = useThrottle(
+		() => {
+			throttledSearch = search;
+		},
+		() => durationMs
+	);
+</script>
+
+<div>
+	<input
+		bind:value={
+			() => search,
+			(v) => {
+				search = v;
+				throttledUpdate();
+			}
+		} />
+	<p>You searched for: <b>{throttledSearch}</b></p>
+</div>
+```
+
+<Note>
+  The first call always executes immediately. Subsequent calls within the same interval are held and run once at the end of that interval, capturing the most recent arguments.
+</Note>
+
+## Reactive interval
+
+The interval duration can be changed at runtime by supplying a getter function instead of a plain number. The throttle will use the current value of the getter on each call.
+
+```svelte
+<script lang="ts">
+	import { useThrottle } from "runed";
+
+	let interval = $state(500);
+
+	const log = useThrottle(
+		(msg: string) => console.log(msg),
+		() => interval
+	);
+</script>
+
+<input type="range" bind:value={interval} min={100} max={2000} step={100} />
+<p>Throttle interval: {interval}ms</p>
+<button onclick={() => log("hello")}>Log</button>
+```
+
+## Cancelling a pending call
+
+When a trailing call is scheduled (the interval hasn't elapsed yet), you can discard it using the `.cancel()` method.
+
+```svelte
+<script lang="ts">
+	import { useThrottle } from "runed";
+
+	const update = useThrottle(() => console.log("updated"), 1000);
+</script>
+
+<button onclick={() => update()}>Trigger</button>
+<button onclick={update.cancel} disabled={!update.pending}>Cancel pending</button>
+```
+
+## Parameters
+
+<ParamField path="callback" type="(...args: Args) => Return" required>
+  The function to throttle. Receives the same arguments as the throttled wrapper and may be synchronous or async.
+</ParamField>
+
+<ParamField path="interval" type="number | (() => number)" default="250">
+  The minimum time in milliseconds between executions. Pass a getter function to make the interval reactive.
+</ParamField>
+
+## Return value
+
+`useThrottle` returns a function with the same signature as `callback` plus the following additional properties:
+
+<ParamField path="pending" type="boolean">
+  Reactive boolean that is `true` while a trailing call is scheduled but has not yet executed.
+</ParamField>
+
+<ParamField path="cancel" type="() => void">
+  Cancels a pending trailing call. The returned promise (if any) will be rejected with `"Cancelled"`.
+</ParamField>
+
+## Type definitions
+
+```ts
+type UseThrottleReturn<Args extends unknown[], Return> = ((
+	this: unknown,
+	...args: Args
+) => Promise<Return>) & {
+	cancel: () => void;
+	pending: boolean;
+};
+
+function useThrottle<Args extends unknown[], Return>(
+	callback: (...args: Args) => Return,
+	interval?: number | (() => number)
+): UseThrottleReturn<Args, Return>;
+```

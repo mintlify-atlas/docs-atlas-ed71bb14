@@ -1,0 +1,78 @@
+---
+title: "ElementSize: Track DOM element dimensions reactively"
+description: "ElementSize uses ResizeObserver to reactively track the width and height of any DOM element, supporting both border-box and content-box measurements."
+---
+
+`ElementSize` gives you reactive `width` and `height` properties for any DOM element, backed by a `ResizeObserver`. It supports both `border-box` (the default) and `content-box` measurements, and correctly handles the SSR case by returning zero before the element is mounted.
+
+## Usage
+
+Pass a getter returning the element to observe. Use `bind:this` to capture the element reference.
+
+```svelte
+<script lang="ts">
+  import { ElementSize } from "runed";
+
+  let el = $state() as HTMLElement;
+  const size = new ElementSize(() => el);
+</script>
+
+<textarea bind:this={el}></textarea>
+
+<p>Width: {size.width} Height: {size.height}</p>
+```
+
+## Box model
+
+By default, `ElementSize` measures the `border-box` dimensions (equivalent to `offsetWidth` / `offsetHeight`). Pass `box: "content-box"` to get the inner content area instead.
+
+```svelte
+<script lang="ts">
+  import { ElementSize } from "runed";
+
+  let el = $state<HTMLElement>();
+  const size = new ElementSize(() => el, { box: "content-box" });
+</script>
+
+<div bind:this={el} style="padding: 16px; border: 2px solid;">Content</div>
+<p>Content width: {size.width}</p>
+```
+
+<Note>
+  Before the `ResizeObserver` fires for the first time, `ElementSize` calculates dimensions synchronously from `offsetWidth`/`offsetHeight` (border-box) or computed styles (content-box) so you always get a meaningful value on first render.
+</Note>
+
+## Type definition
+
+```ts
+interface ElementSizeOptions {
+  /**
+   * Which box model to measure.
+   * @default "border-box"
+   */
+  box?: "content-box" | "border-box";
+  /** Custom window to use. Defaults to the global window. */
+  window?: Window & typeof globalThis;
+}
+
+class ElementSize {
+  constructor(
+    node: MaybeGetter<HTMLElement | undefined | null>,
+    options?: ElementSizeOptions
+  );
+  readonly width: number;
+  readonly height: number;
+  /** Current { width, height } snapshot. */
+  readonly current: { width: number; height: number };
+}
+```
+
+## Options
+
+<ParamField path="box" type='"border-box" | "content-box"' optional>
+  The CSS box model to use when measuring dimensions. `"border-box"` includes padding and borders; `"content-box"` excludes them. Defaults to `"border-box"`.
+</ParamField>
+
+<ParamField path="window" type="Window" optional>
+  A custom `window` object to use, useful for iframes or testing environments.
+</ParamField>
